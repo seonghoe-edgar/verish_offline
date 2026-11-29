@@ -1026,7 +1026,7 @@ function renderTodo() {
   }
   const labels = stores.map(s => s.label);
   const reps = D.reports.filter(r => labels.includes(r.store) && r.date >= range[0] && r.date <= range[1]);
-  for (const a of priorityActions(buildIssues(reps)).filter(a => a.p === "high").slice(0, 4))
+  for (const a of boardActions(reps).filter(a => a.p === "high").slice(0, 4))
     items.push({ level: a.p === "high" ? "serious" : "warning", type: a.title.split(":")[0], facts: a.title.split(":").slice(1).join(":").trim(), action: a.action, owner: a.owner, who: a.where, tab: "rep" });
   const order = { critical: 0, serious: 1, warning: 2, info: 3, good: 4 };
   // 전 매장 방문 데이터가 비어 있는 날(mAsh 미적재)은 매장별 경고 대신 한 줄로
@@ -1106,7 +1106,10 @@ function buildIssues(reps) {
       inc(feedback, key, r.store, r.date, { note: shortText(l, 110) });
     }
     for (const l of linesOf(sec(r, "불량/하자"))) defects.push({ store: r.store, date: r.date, text: l, product: matchProduct(l) });
-    for (const l of linesOf(sec(r, "안전"))) safety.push({ store: r.store, date: r.date, text: l });
+    // 안전 섹션은 서술형이 많아 줄 단위로 쪼개면 "1. 개요" 같은 머리글이 카드가 됨 → 보고 1건 = 1항목, 머리글·이모지 코드 제거
+    const sl = linesOf(sec(r, "안전")).map(l => l.replace(/:[a-z0-9_+-]+:/g, "").trim())
+      .filter(l => l && !/^\d+[.)]\s*\S{0,10}(\s\S{0,10})?$/.test(l) && !/^\[[^\]]*\]$/.test(l) && !/^(개요|경과|조치|결과)\s*:?$/.test(l));
+    if (sl.length) safety.push({ store: r.store, date: r.date, text: sl.join(" / ") });
     for (const s of ["공간", "운영 정책", "온/오프 경험"]) for (const l of linesOf(sec(r, s))) ops.push({ store: r.store, date: r.date, text: l, kind: s });
   }
   const rank = (m, score) => [...m.values()].map(o => ({ ...o, stores: [...o.stores], days: o.dates.size })).sort((a, b) => score(b) - score(a));
@@ -1119,7 +1122,11 @@ function buildIssues(reps) {
 }
 function priorityActions(I) {
   const out = [];
-  for (const s of I.safety) out.push({ p: "high", owner: "시설·안전", title: `안전: ${s.store}`, action: `현장 확인 후 즉시 조치 — ${shortText(s.text, 80)}`, where: `${s.store} ${s.date.slice(5)}` });
+  const bySafe = {}; for (const s of I.safety) (bySafe[s.store] ??= []).push(s);
+  for (const [st, ss] of Object.entries(bySafe)) {
+    ss.sort((a, b) => b.date.localeCompare(a.date));
+    out.push({ p: "high", owner: "시설·안전", title: `안전: ${st}${ss.length > 1 ? ` ${ss.length}건` : ""}`, action: `현장 확인 후 조치 — ${shortText(ss[0].text, 110)}`, where: ss.map(s => s.date.slice(5)).join(", ") });
+  }
   const byProd = {}; for (const d of I.defects) { const k = d.product ?? "기타"; (byProd[k] ??= []).push(d); }
   for (const [k, ds] of Object.entries(byProd)) out.push({ p: "high", owner: "CS·품질", title: k === "기타" ? `불량: ${shortText(ds[0].text, 40)}` : `불량: ${k}${ds.length > 1 ? ` ${ds.length}건` : ""}`, action: `${ds.length > 1 ? "반복 불량 — 해당 상품 로트 품질 점검·" : ""}불량 내용 품질팀 전달, 교환·환불 응대 기준 매장 공유`, where: ds.map(d => `${d.store} ${d.date.slice(5)}`).join(", ") });
   for (const o of I.soldout.slice(0, 5)) {
@@ -1133,6 +1140,31 @@ function priorityActions(I) {
   const order = { high: 0, medium: 1, low: 2 };
   return out.sort((a, b) => order[a.p] - order[b.p]);
 }
+// AI 액션(보고별)을 같은 유형·상품끼리 합쳐 우선 조치 카드로. 여러 매장 공통일수록 위.
+function aiPriorityActions(reps) {
+  const g = new Map();
+  for (const r of reps) for (const a of r.ai?.actions ?? []) {
+    if (a.priority === "low") continue;
+    const prod = a.products?.[0] ? (matchProduct(a.products[0]) ?? a.products[0]) : null;
+    const key = `${a.type}|${prod ?? a.issue.slice(0, 24)}`;
+    const o = g.get(key) ?? { p: a.priority, type: a.type, prod, owner: a.owner, stores: new Set(), dates: [], latest: null, n: 0 };
+    if (a.priority === "high") o.p = "high";
+    o.stores.add(r.store); o.dates.push(r.date); o.n++;
+    if (!o.latest || r.date >= o.latest.date) o.latest = { ...a, date: r.date };
+    g.set(key, o);
+  }
+  const rank = { high: 0, medium: 1 };
+  return [...g.values()].sort((a, b) => rank[a.p] - rank[b.p] || b.stores.size - a.stores.size || b.n - a.n).map(o => ({
+    p: o.p, owner: o.owner, ai: true,
+    title: `${o.type}: ${o.prod ?? shortText(o.latest.issue, 36)}${o.n > 1 ? ` (${o.stores.size}개 매장·${o.n}건)` : ""}`,
+    action: o.latest.action, issue: o.latest.issue,
+    where: [...o.stores].join(", ") + ` · 최근 ${o.latest.date.slice(5)}`,
+  }));
+}
+// 화면 공통: AI 분석이 있으면 AI 카드, 없으면 규칙 기반
+function boardActions(reps) {
+  return reps.some(r => r.ai) ? aiPriorityActions(reps) : priorityActions(buildIssues(reps));
+}
 const storeChips = (arr) => arr.map(s => `<span class="schip">${escapeHtml(s)}</span>`).join("");
 function issueTable(rows, cols) {
   if (!rows.length) return `<div class="empty">보고 없음</div>`;
@@ -1140,7 +1172,9 @@ function issueTable(rows, cols) {
 }
 function renderActionBoard(reps, range) {
   const I = buildIssues(reps);
-  const acts = priorityActions(I);
+  const hasAi = reps.some(r => r.ai);
+  const acts = boardActions(reps);
+  const ruleActs = hasAi ? priorityActions(I) : [];
   const day = range[0] === range[1];
   const dg = day && S.store === "ALL" ? D.digests?.[range[0]] : null;
   const aiActs = reps.flatMap(r => (r.ai?.actions ?? []).map(a => ({ ...a, store: r.store, date: r.date })));
@@ -1153,8 +1187,10 @@ function renderActionBoard(reps, range) {
   const kpi = (k, v, cls = "") => `<div class="ikpi ${cls}"><div class="v">${v}</div><div class="k">${k}</div></div>`;
   let html = `<div class="ikpis">${kpi("마감보고", reps.length + "건")}${kpi("미제출", missing + "건", missing ? "warn" : "")}${kpi("품절 상품", I.soldout.length + "개", I.soldout.some(o => o.lost) ? "warn" : "")}${kpi("구매 불발(품절)", I.soldout.reduce((s, o) => s + o.lost, 0) + "회")}${kpi("불량·하자", I.defects.length + "건", I.defects.length ? "bad" : "")}${kpi("안전", I.safety.length + "건", I.safety.length ? "bad" : "")}${kpi("고객 문의·미보유", I.asked.reduce((s, o) => s + o.n, 0) + "회")}</div>`;
   if (dg) html += `<div class="digest"><div class="dh">오늘의 본사 액션 <span class="tag ai">AI</span></div><div class="headline">${escapeHtml(dg.headline)}</div>${issueTable(dg.actions, [["우선", a => `<span class="dot ${PRI[a.priority][1]}"></span> ${PRI[a.priority][0]}`], ["담당", a => `<span class="owner">${a.owner}</span>`], ["조치", a => `<b>${escapeHtml(a.title)}</b><div>${escapeHtml(a.action)}</div>`, "wrap"], ["매장", a => storeChips(a.stores), "wrap"]])}</div>`;
-  html += `<div class="dh" style="margin-top:14px">우선 조치 <span class="sub">안전 → 불량 → 여러 매장 품절·구매 불발 → 반복 문의·요청 순</span></div>`;
-  html += acts.length ? `<div class="pacts">${acts.slice(0, 8).map(a => `<div class="pact lv-${a.p}"><div class="pt"><span class="dot ${PRI[a.p][1]}"></span><b>${escapeHtml(a.title)}</b><span class="owner">${a.owner}</span></div><div class="pa">${escapeHtml(a.action)}</div><div class="sub">${escapeHtml(a.where)}</div></div>`).join("")}</div>` : `<div class="empty">우선 조치 항목이 없어요.</div>`;
+  const card = (a) => `<div class="pact lv-${a.p}"><div class="pt"><span class="dot ${PRI[a.p][1]}"></span><b>${escapeHtml(a.title)}</b><span class="owner">${a.owner}</span></div>${a.issue ? `<div class="sub">${escapeHtml(shortText(a.issue, 120))}</div>` : ""}<div class="pa">→ ${escapeHtml(a.action)}</div><div class="sub">${escapeHtml(a.where)}</div></div>`;
+  html += `<div class="dh" style="margin-top:14px">우선 조치 ${hasAi ? `<span class="tag ai">AI</span> <span class="sub">보고별 AI 분석을 같은 유형·상품끼리 묶음 · 긴급 → 여러 매장 공통 순</span>` : `<span class="sub">안전 → 불량 → 여러 매장 품절·구매 불발 → 반복 문의·요청 순</span>`}</div>`;
+  html += acts.length ? `<div class="pacts">${acts.slice(0, 9).map(card).join("")}</div>${acts.length > 9 ? `<div class="sub">외 ${acts.length - 9}건 — 아래 매장별 액션 참고</div>` : ""}` : `<div class="empty">우선 조치 항목이 없어요.</div>`;
+  if (ruleActs.length) html += `<details style="margin-top:8px"><summary>규칙 기반 신호 ${ruleActs.length}건 (마감보고 섹션 키워드 집계)</summary><div class="pacts">${ruleActs.slice(0, 9).map(card).join("")}</div></details>`;
   if (aiActs.length) html += `<details style="margin-top:8px"><summary>AI가 뽑은 매장별 액션 ${aiActs.length}건</summary>${issueTable(aiActs, [["우선", a => `<span class="dot ${PRI[a.priority][1]}"></span> ${PRI[a.priority][0]}`], ["담당", a => `<span class="owner">${a.owner}</span>`], ["이슈 → 조치", a => `${escapeHtml(a.issue)}<div><b>${escapeHtml(a.action)}</b></div>`, "wrap"], ["매장", a => `${a.store} ${a.date.slice(5)}`]])}</details>`;
   html += `<div class="igrid">
     <div><div class="dh">품절 상품 <span class="sub">${I.soldout.length}개 · 매장 수·일수·불발 순</span></div>${issueTable(I.soldout.slice(0, 12), [["상품", o => `<b>${escapeHtml(o.key)}</b>`, "wrap"], ["매장", o => storeChips(o.stores), "wrap"], ["일수", o => o.days], ["불발", o => o.lost ? `<span class="down">${o.lost}</span>` : "–"], ["보고 내용", o => `<span class="sub">${escapeHtml(o.notes[0] ?? "")}</span>`, "wrap"]])}</div>

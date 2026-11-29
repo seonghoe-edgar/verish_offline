@@ -17,4 +17,10 @@ foreach ($n in $names) {
   & $gh secret set $n --repo $repo --body $values[$n]
   if ($LASTEXITCODE -eq 0) { Write-Host "OK   $n" } else { Write-Host "FAIL $n" }
 }
+# (선택) 입점 매장 외국인 매출용 BigQuery 서비스 계정: .env에 GCP_SA_KEY_FILE=키 JSON 경로
+if ($values["GCP_SA_KEY_FILE"] -and (Test-Path $values["GCP_SA_KEY_FILE"])) {
+  $json = (Get-Content $values["GCP_SA_KEY_FILE"] -Raw -Encoding utf8).Trim()
+  & $gh secret set GCP_SA_KEY --repo $repo --body $json
+  if ($LASTEXITCODE -eq 0) { Write-Host "OK   GCP_SA_KEY" } else { Write-Host "FAIL GCP_SA_KEY" }
+}
 & $gh secret list --repo $repo

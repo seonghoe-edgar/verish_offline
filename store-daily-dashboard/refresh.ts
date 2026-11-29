@@ -29,6 +29,7 @@ import {
   getChannelMessages,
   storeNameFromChannel,
 } from "./clients.ts";
+import { getMartTaxFree, iso3, MART_TF_STORES, type MartTF } from "./mart.ts";
 import { aiEnabled, analyzeReport, buildDigest, mapLimit, type ReportAIResult, type DigestAIResult } from "./ai.ts";
 
 const ITER = 150000;
@@ -214,8 +215,26 @@ async function collectSales(from: string, to: string) {
 
 // 외국인 매출 = 즉시환급(refundGubn=1)은 결제액 − 환급액, 사후환급(2)은 결제액. 환불 영수증(salesType=2)은 음수.
 // 시트 "외국인 매출" 열과 일치 검증(도산 11/7·11/21·11/28, 2026-11-29).
+// 입점 매장(사후환급)은 PlayMD에 면세 데이터가 없어 데이터마트에서 채운다(applyMartTF).
+function applyMartTF(rows: DayRow[], data: MartTF[], from: string, to: string) {
+  const at = new Map(rows.filter((r) => MART_TF_STORES.includes(r.s) && r.d >= from && r.d <= to).map((r) => [`${r.d}|${r.s}`, r]));
+  for (const r of at.values()) { r.fx = 0; r.fxN = 0; r.nat = {}; }
+  let n = 0;
+  for (const t of data) {
+    const r = at.get(`${t.d}|${t.s}`);
+    if (!r) continue;
+    r.fx += t.amt; r.fxN += t.n;
+    const nat = iso3(t.nat);
+    r.nat[nat] ??= [0, 0];
+    r.nat[nat][0] += t.amt; r.nat[nat][1] += t.n;
+    n += t.n;
+  }
+  console.log(`  mart taxfree ${from}~${to}: ${n}건 반영`);
+}
+
 async function collectTaxFree(from: string, to: string, row: (d: string, s: string) => DayRow) {
   for (const st of STORES) {
+    if (MART_TF_STORES.includes(st.code)) continue;
     for (const [a, b] of windows(from, to, 4)) {
       const tf = asArray(
         await retry(() => getTaxFreeInfo({ from: ymd(a), to: ymd(b), shop: st.code }), `taxfree ${st.code} ${a}`),
@@ -416,6 +435,15 @@ async function main() {
     }
     return render(rows, prev.reports, lastPrev, prev.digests);
   }
+  const tfFile = process.argv.indexOf("--mart-tf-file");
+  if (tfFile > 0 || process.argv.includes("--mart-tf")) {
+    // 입점 매장 외국인 매출 전 기간 재반영: 파일(커넥터로 내려받은 JSON) 또는 BigQuery 직접 조회
+    const first = rows.reduce((m, r) => (r.d < m ? r.d : m), "9999");
+    const data = tfFile > 0 ? (JSON.parse(readFileSync(process.argv[tfFile + 1], "utf8")) as MartTF[]).map((t) => ({ ...t, amt: Number(t.amt), n: Number(t.n) })) : await getMartTaxFree(first, lastPrev);
+    if (!data) throw new Error("마트 조회 불가(GCP 인증 없음)");
+    applyMartTF(rows, data, first, lastPrev);
+    return render(rows, prev.reports, lastPrev, prev.digests);
+  }
   if (process.argv.includes("--ai-only")) {
     const digests = await enrichWithAI(prev.reports, prev.digests);
     return render(rows, prev.reports, lastPrev, digests);
@@ -430,6 +458,8 @@ async function main() {
   const mash = await collectMash(from, to);
   const hourly = await collectMashHourly(from, to);
 
+  // 마트 조회가 안 되면(인증 없음·장애) 입점 매장 외국인 매출은 직전 값을 유지
+  const prevTF = new Map(rows.filter((r) => r.d >= from && MART_TF_STORES.includes(r.s)).map((r) => [`${r.d}|${r.s}`, r]));
   rows = rows.filter((r) => r.d < from);
   for (let d = from; d <= to; d = addDays(d, 1)) {
     for (const st of STORES) {
@@ -446,6 +476,12 @@ async function main() {
     }
   }
   rows.sort((a, b) => (a.d === b.d ? a.s.localeCompare(b.s) : a.d.localeCompare(b.d)));
+  const martTF = await getMartTaxFree(from, to);
+  if (martTF) applyMartTF(rows, martTF, from, to);
+  else {
+    console.warn("  mart taxfree 건너뜀(GCP 인증 없음) — 입점 매장 외국인 매출은 직전 값 유지");
+    for (const r of rows) { const p = prevTF.get(`${r.d}|${r.s}`); if (p) { r.fx = p.fx; r.fxN = p.fxN; r.nat = p.nat; } }
+  }
 
   // 원문은 최근 14일만 남기므로 그보다 조금 넓게(16일) 다시 받아 원문을 채운다.
   const reportSince = prev.reports.length ? addDays(to, -15) : addDays(kstToday(), -REPORT_KEEP_DAYS);
