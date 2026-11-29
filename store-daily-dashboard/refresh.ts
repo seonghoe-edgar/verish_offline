@@ -28,6 +28,7 @@ import {
   getChannelMessages,
   storeNameFromChannel,
 } from "./clients.ts";
+import { aiEnabled, analyzeReport, buildDigest, mapLimit, type ReportAIResult, type DigestAIResult } from "./ai.ts";
 
 const ITER = 150000;
 function deriveKey(passcode: string, salt: Buffer, iter: number) {
@@ -54,12 +55,12 @@ const WEB_OUT = join(HERE, "..", "store-daily-dashboard-web", "index.html");
 const TEMPLATE = join(HERE, "template.html");
 
 // 직전 배포본에서 이력 복원(없으면 빈 상태 -> 전체 수집)
-function loadPrevious(): { rows: DayRow[]; reports: Report[] } {
-  if (!existsSync(WEB_OUT)) return { rows: [], reports: [] };
+function loadPrevious(): { rows: DayRow[]; reports: Report[]; digests: Record<string, DigestAIResult> } {
+  if (!existsSync(WEB_OUT)) return { rows: [], reports: [], digests: {} };
   const m = readFileSync(WEB_OUT, "utf8").match(/const ENC = ({.*?});/);
-  if (!m) return { rows: [], reports: [] };
+  if (!m) return { rows: [], reports: [], digests: {} };
   const p = JSON.parse(decrypt(JSON.parse(m[1]), env("STORE_DASHBOARD_PASSCODE")));
-  return { rows: p.rows ?? [], reports: p.reports ?? [] };
+  return { rows: p.rows ?? [], reports: p.reports ?? [], digests: p.digests ?? {} };
 }
 
 const HISTORY_START = "2026-01-01";
@@ -249,6 +250,7 @@ interface Report {
   text: string;
   sections: Record<string, string>; // "[품절]" 같은 소제목 및 "• 매출" 같은 대제목 -> 본문
   nums: { target?: number; mtd?: number; fittings?: number; daySales?: number };
+  ai?: ReportAIResult; // Claude 요약·액션(ai.ts). 한 번 만들면 재사용
 }
 
 // 레포가 public이라 직원 이름·근태가 담긴 "마감 인원 보고" 블록은 원문에서 통째로 제거한다.
@@ -324,7 +326,11 @@ async function collectReports(sinceIso: string, existing: Report[]) {
     for (const m of msgs) {
       const text = m.text ?? "";
       if (!text.includes("마감")) continue; // 오픈보고·잡담 제외
-      byKey.set(`${store}|${m.ts}`, parseReport(store, m.ts, text));
+      const key = `${store}|${m.ts}`;
+      const p = parseReport(store, m.ts, text);
+      const old = byKey.get(key);
+      if (old?.ai && (!old.text || old.text === p.text)) p.ai = old.ai; // 내용이 그대로면 분석 재사용
+      byKey.set(key, p);
       n++;
     }
     console.log(`  slack ${ch.name}: 마감보고 ${n}건`);
@@ -337,11 +343,15 @@ async function collectReports(sinceIso: string, existing: Report[]) {
 async function main() {
   const full = process.argv.includes("--full");
   const yesterday = addDays(kstToday(), -1);
-  const prev = full ? { rows: [], reports: [] } : loadPrevious();
+  const prev = full ? { rows: [], reports: [], digests: {} } : loadPrevious();
   let rows: DayRow[] = prev.rows;
   const lastPrev = rows.reduce((m, r) => (r.d > m ? r.d : m), "");
 
-  if (process.argv.includes("--render-only")) return render(rows, prev.reports, lastPrev);
+  if (process.argv.includes("--render-only")) return render(rows, prev.reports, lastPrev, prev.digests);
+  if (process.argv.includes("--ai-only")) {
+    const digests = await enrichWithAI(prev.reports, prev.digests);
+    return render(rows, prev.reports, lastPrev, digests);
+  }
 
   // 최근 7일은 매번 다시 받아 환불·지연 입력 반영. 오늘(부분 적재)은 제외 — 10시 실행 기준 어제까지 확정.
   const from = rows.length ? addDays(lastPrev < yesterday ? lastPrev : yesterday, -REFETCH_DAYS + 1) : HISTORY_START;
@@ -370,14 +380,36 @@ async function main() {
   // 원문은 최근 14일만 남기므로 그보다 조금 넓게(16일) 다시 받아 원문을 채운다.
   const reportSince = prev.reports.length ? addDays(to, -15) : addDays(kstToday(), -REPORT_KEEP_DAYS);
   const reports = await collectReports(reportSince, prev.reports);
-  render(rows, reports, to);
+  const digests = await enrichWithAI(reports, prev.digests);
+  render(rows, reports, to, digests);
 }
 
-function render(rows: DayRow[], rawReports: Report[], to: string) {
+// 원문이 있는데 아직 분석 안 된 마감보고만 Claude로 분석하고, 새로 분석된 날짜의 전사 다이제스트를 다시 만든다.
+async function enrichWithAI(reports: Report[], digests: Record<string, DigestAIResult>) {
+  if (!aiEnabled()) { console.log("  ai: ANTHROPIC_API_KEY 없음 — 건너뜀"); return digests; }
+  const todo = reports.filter((r) => r.text && !r.ai);
+  console.log(`  ai: 마감보고 ${todo.length}건 분석`);
+  await mapLimit(todo, 4, async (r) => { r.ai = (await analyzeReport(r.store, r.date, r.text)) ?? undefined; });
+  const touched = new Set(todo.filter((r) => r.ai).map((r) => r.date));
+  for (const r of reports) if (r.ai && !digests[r.date]) touched.add(r.date);
+  const out = { ...digests };
+  await mapLimit([...touched].sort(), 3, async (date) => {
+    const items = reports.filter((r) => r.date === date && r.ai).map((r) => ({ store: r.store, ai: r.ai! }));
+    if (!items.length) return;
+    const d = await buildDigest(date, items);
+    if (d) out[date] = d;
+  });
+  console.log(`  ai: 다이제스트 ${touched.size}일 갱신`);
+  const cutoff = addDays(kstToday(), -REPORT_KEEP_DAYS);
+  for (const k of Object.keys(out)) if (k < cutoff) delete out[k];
+  return out;
+}
+
+function render(rows: DayRow[], rawReports: Report[], to: string, digests: Record<string, DigestAIResult> = {}) {
   // 원문이 있으면 항상 다시 파싱·정제(직원 정보 제거 규칙 변경 반영). 원문은 최근 14일만 싣는다(용량).
   const rawCutoff = addDays(to, -13);
   const reports = rawReports
-    .map((r) => (r.text ? parseReport(r.store, r.ts, r.text) : r))
+    .map((r) => (r.text ? { ...parseReport(r.store, r.ts, r.text), ai: r.ai } : r))
     .map((r) => (r.date >= rawCutoff ? r : { ...r, text: "" }));
   const generatedAt = new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 16).replace("T", " ");
   const payload = {
@@ -392,6 +424,7 @@ function render(rows: DayRow[], rawReports: Report[], to: string) {
     })),
     rows,
     reports,
+    digests,
   };
   const enc = encrypt(JSON.stringify(payload), env("STORE_DASHBOARD_PASSCODE"));
   const tpl = readFileSync(TEMPLATE, "utf8");

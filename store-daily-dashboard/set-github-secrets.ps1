@@ -5,7 +5,7 @@ $repo = "seonghoe-edgar/verish_offline"
 $gh = (Get-Command gh -ErrorAction SilentlyContinue).Source
 if (-not $gh) { $gh = "C:\Program Files\GitHub CLI\gh.exe" }
 $envPath = Resolve-Path "$PSScriptRoot\..\..\verish_offline\.env"
-$names = @("PLAYMD_API_KEY", "PLAYMD_TENANT", "MASH_EMAIL", "MASH_PASSWORD", "MASH_DASHBOARD_UID", "SLACK_BOT_TOKEN", "STORE_DASHBOARD_PASSCODE")
+$names = @("PLAYMD_API_KEY", "PLAYMD_TENANT", "MASH_EMAIL", "MASH_PASSWORD", "MASH_DASHBOARD_UID", "SLACK_BOT_TOKEN", "STORE_DASHBOARD_PASSCODE", "ANTHROPIC_API_KEY")
 
 $values = @{}
 foreach ($line in Get-Content $envPath -Encoding utf8) {

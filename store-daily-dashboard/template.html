@@ -112,6 +112,21 @@ pre.raw { white-space:pre-wrap; font-family:inherit; font-size:12px; color:var(-
 #gate input { flex:1; padding:10px; }
 #gate .err { color:var(--down); font-size:13px; min-height:18px; }
 .hidden { display:none !important; }
+.atable td, .atable th { font-size:12.5px; padding:6px 8px; vertical-align:top; }
+.atable td.wrap { white-space:normal; text-align:left; min-width:120px; }
+.atable td.act { font-weight:600; }
+.atable th { text-align:left; }
+.owner { font-size:11.5px; background:var(--surface-2); border:1px solid var(--border); border-radius:6px; padding:1px 6px; white-space:nowrap; }
+.digest { border:1px solid var(--border); border-left:5px solid var(--accent); border-radius:10px; padding:12px; }
+.dh { font-weight:700; margin-bottom:8px; display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+.headline { margin-bottom:10px; }
+.tag { font-size:11px; font-weight:700; border-radius:6px; padding:1px 6px; background:var(--surface-2); color:var(--text-2); border:1px solid var(--border); }
+.tag.ai { background:color-mix(in srgb, var(--s7) 15%, transparent); color:var(--s7); border-color:transparent; }
+.rsum { margin-bottom:6px; }
+.hl { margin:0 0 8px 18px; padding:0; font-size:13px; color:var(--text-2); }
+.racts { display:flex; flex-direction:column; gap:6px; margin:6px 0 4px; }
+.ract { display:flex; gap:8px; align-items:flex-start; font-size:13px; }
+.ract .dot { margin-top:5px; }
 .tabs { display:flex; gap:2px; border-bottom:1px solid var(--border); margin:0 0 16px; overflow-x:auto; }
 .tabs button { border:0; border-bottom:3px solid transparent; border-radius:0; background:none; padding:10px 14px; font-weight:600; color:var(--text-2); white-space:nowrap; }
 .tabs button.on { color:var(--text); border-bottom-color:var(--accent); }
@@ -218,6 +233,7 @@ tr.we td:first-child { color:var(--s2); }
   </section>
 
   <section data-p="rep">
+    <div class="card"><div class="card-h"><h2>본사 액션</h2><span class="sub">마감보고에서 뽑은 확인·조치 사항 · AI 분석이 없으면 규칙 기반</span></div><div id="actionBoard"></div></div>
     <div class="card"><h2 id="repTitle">마감보고</h2><div id="reports"></div></div>
   </section>
 </div>
@@ -578,6 +594,9 @@ function storeChecks(st, range, c) {
     }
     const nodisp = collect("미진열"); if (nodisp.length) push("info", "미진열 보고", nodisp.map(([d,t]) => `${d.slice(5)} ${shortText(t,60)}`).join(" · "));
     const req = collect("운영 정책").concat(collect("공간")); if (req.length) push("info", "고객 VOC(공간·운영정책)", req.map(([d,t]) => `${d.slice(5)} ${shortText(t,70)}`).join(" · "));
+    // AI가 뽑은 긴급 조치 중 위 규칙(안전·불량·품절)과 겹치지 않는 것
+    const hi = reps.flatMap(r => (r.ai?.actions ?? []).filter(a => a.priority === "high" && !["품절·재고", "불량·품질", "시설·안전"].includes(a.type)));
+    if (hi.length) push("serious", `본사 조치 필요 ${hi.length}건 (마감보고 분석)`, hi.map(a => `[${a.owner}] ${a.action}`).join(" · "));
     // 월 목표 페이스(주·월 단위에서만)
     if (S.unit !== "day") {
       const last = [...reps].reverse().find(r => r.nums?.target && r.nums?.mtd);
@@ -739,6 +758,64 @@ function renderCategory() {
 
 // ---------------- reports ----------------
 const KEY_SECTIONS = ["입객 및 구매 동향","구매 동향","글로벌 동향","프로모션","마케팅 동향","품절","미진열","불량/하자","제품 피드백","제품 기획 요청","신상 동향","공간","운영 정책","온/오프 경험","안전","상권 특이사항","비고"];
+// ---------------- 마감보고: 핵심·액션 ----------------
+const PRI = { high: ["긴급", "d-critical", 0], medium: ["중요", "d-warning", 1], low: ["참고", "d-info", 2] };
+// AI 분석이 없는 보고에 쓰는 규칙 기반 액션(섹션 → 권장 조치)
+const RULES = [
+  ["안전", "시설·안전", "시설·안전", "high", () => "현장 확인 후 즉시 수리·안전 조치, 재발 방지 가이드 공유"],
+  ["불량/하자", "불량·품질", "CS·품질", "high", () => "해당 상품 회수·품질팀 확인, 고객 교환/환불 응대 가이드 공유"],
+  ["품절", "품절·재고", "MD·재고", null, () => "재고 현황 확인 후 타 매장 RT 또는 재입고 일정 매장 공유"],
+  ["미진열", "상품요청", "MD·재고", "low", () => "문의 상품 입고·진열 여부 검토 후 매장에 안내"],
+  ["제품 기획 요청", "상품요청", "상품기획", "low", () => "고객 요청 사항 상품기획 검토 리스트에 반영"],
+  ["제품 피드백", "고객VOC", "상품기획", "low", () => "제품 피드백 취합해 상품기획·품질팀 공유"],
+  ["공간", "운영", "운영·인력", "medium", () => "매장 공간/동선 이슈 확인 후 개선안 검토"],
+  ["운영 정책", "운영", "운영·인력", "medium", () => "운영 정책 관련 고객 불만 확인, 응대 가이드 정비"],
+  ["온/오프 경험", "고객VOC", "CS·품질", "low", () => "온·오프라인 경험 불일치 사항 CS·온라인팀 공유"],
+];
+function ruleActions(r) {
+  const out = [];
+  for (const [secName, type, owner, pri, act] of RULES) {
+    const t = sec(r, secName); if (!t) continue;
+    const lines = t.split("\n").map(x => x.replace(/^[-•\s]+/, "").trim()).filter(Boolean);
+    if (secName === "품절") {
+      const lost = lines.some(l => /불발|포기|이탈|대체/.test(l));
+      const prods = [...new Set(lines.map(l => l.split("/")[0].replace(/^[\d):.\s]+/, "").trim()).filter(Boolean))];
+      out.push({ issue: `품절 ${lines.length}건${lost ? " (구매 불발·대체 구매 발생)" : ""}: ${shortText(prods.join(", "), 120)}`, action: act(), owner, type, priority: lost ? "high" : "medium", products: prods });
+    } else out.push({ issue: shortText(lines.join(" / "), 140), action: act(), owner, type, priority: pri, products: [] });
+  }
+  return out;
+}
+const actionsOf = (r) => r.ai?.actions ?? ruleActions(r);
+const hasAI = (r) => !!r.ai;
+
+function actionRow(a, where) {
+  return `<tr><td><span class="dot ${PRI[a.priority]?.[1] ?? "d-info"}"></span> ${PRI[a.priority]?.[0] ?? a.priority}</td><td><span class="owner">${escapeHtml(a.owner)}</span></td>
+    <td class="wrap">${escapeHtml(a.issue ?? a.title ?? "")}</td><td class="wrap act">${escapeHtml(a.action)}</td><td class="wrap sub">${escapeHtml(where)}</td></tr>`;
+}
+function renderActionBoard(reps, range) {
+  const day = range[0] === range[1];
+  const dg = day ? D.digests?.[range[0]] : null;
+  let html = "";
+  if (dg && S.store === "ALL") {
+    html += `<div class="digest"><div class="dh">오늘의 본사 액션 <span class="tag ai">AI</span></div><div class="headline">${escapeHtml(dg.headline)}</div>
+      <table class="atable"><thead><tr><th>우선</th><th>담당</th><th>이슈</th><th>권장 조치</th><th>매장</th></tr></thead><tbody>
+      ${dg.actions.map(a => actionRow({ ...a, issue: a.title }, a.stores.join(", "))).join("")}</tbody></table></div>`;
+  }
+  // 기간 내 전체 액션(보고별) — 우선순위 → 담당 순
+  const all = reps.flatMap(r => actionsOf(r).map(a => ({ ...a, store: r.store, date: r.date, ai: hasAI(r) })));
+  if (!all.length) return html + `<div class="empty">이 기간 마감보고에서 본사 조치가 필요한 항목이 없어요.</div>`;
+  all.sort((a, b) => (PRI[a.priority]?.[2] ?? 3) - (PRI[b.priority]?.[2] ?? 3) || a.owner.localeCompare(b.owner) || b.date.localeCompare(a.date));
+  const byOwner = {}; for (const a of all) byOwner[a.owner] = (byOwner[a.owner] || 0) + 1;
+  const nHigh = all.filter(a => a.priority === "high").length;
+  const anyRule = all.some(a => !a.ai);
+  html += `<div class="dh" style="margin-top:${dg && S.store === "ALL" ? 16 : 0}px">${dg && S.store === "ALL" ? "매장별 세부 액션" : "본사 조치 필요 항목"} <span class="sub">총 ${all.length}건 · 긴급 ${nHigh}건 · ${Object.entries(byOwner).sort((a,b)=>b[1]-a[1]).map(([o,n]) => `${o} ${n}`).join(" · ")}</span>${anyRule ? ` <span class="tag">일부 규칙 기반</span>` : ""}</div>`;
+  const limit = 12;
+  const rows = all.map(a => actionRow(a, `${S.store === "ALL" ? a.store + " · " : ""}${a.date.slice(5)}${a.ai ? "" : " (규칙)"}`));
+  html += `<table class="atable"><thead><tr><th>우선</th><th>담당</th><th>이슈</th><th>권장 조치</th><th>매장·날짜</th></tr></thead><tbody>${rows.slice(0, limit).join("")}</tbody></table>`;
+  if (rows.length > limit) html += `<details><summary>나머지 ${rows.length - limit}건 더 보기</summary><table class="atable"><tbody>${rows.slice(limit).join("")}</tbody></table></details>`;
+  return html;
+}
+
 function renderReports() {
   const range = clampEnd(periodRange(S.unit, S.period));
   const labels = S.store === "ALL" ? D.stores.map(s => s.label) : [storeLabel(S.store)];
@@ -746,16 +823,20 @@ function renderReports() {
   reps.sort((a,b) => b.date.localeCompare(a.date) || labels.indexOf(a.store) - labels.indexOf(b.store));
   const oldest = D.reports[0]?.date;
   $("repTitle").textContent = `마감보고 — ${storeLabel(S.store)} · ${periodText(S.unit, S.period)} (${reps.length}건)`;
-  if (!reps.length) { $("reports").innerHTML = `<div class="empty">이 기간 마감보고가 없어요.${oldest && range[1] < oldest ? ` 마감보고는 최근 60일(${oldest}~)만 보관해요.` : ""}</div>`; return; }
-  const many = reps.length > 3;
-  $("reports").innerHTML = reps.map((r, i) => {
+  if (!reps.length) { $("actionBoard").innerHTML = ""; $("reports").innerHTML = `<div class="empty">이 기간 마감보고가 없어요.${oldest && range[1] < oldest ? ` 마감보고는 최근 60일(${oldest}~)만 보관해요.` : ""}</div>`; return; }
+  $("actionBoard").innerHTML = renderActionBoard(reps, range);
+  $("reports").innerHTML = reps.map((r) => {
     const filled = KEY_SECTIONS.map(k => [k, sec(r, k)]).filter(([,t]) => t);
     const sales = r.sections["매출"] ? r.sections["매출"].split("\n").slice(0,4).join(" · ") : "";
+    const acts = actionsOf(r);
+    const head = r.ai
+      ? `<div class="rsum"><span class="tag ai">AI 요약</span> ${escapeHtml(r.ai.summary)}</div>${r.ai.highlights.length ? `<ul class="hl">${r.ai.highlights.map(h => `<li>${escapeHtml(h)}</li>`).join("")}</ul>` : ""}`
+      : "";
+    const actHtml = acts.length ? `<div class="racts">${acts.map(a => `<div class="ract"><span class="dot ${PRI[a.priority]?.[1] ?? "d-info"}"></span><div><b>${escapeHtml(a.action)}</b><div class="sub">${escapeHtml(a.owner)} · ${escapeHtml(a.issue)}</div></div></div>`).join("")}</div>` : `<div class="sub">본사 조치 필요 항목 없음</div>`;
     return `<div class="report"><h3>${r.store} · ${r.date} (${DOW[dow(r.date)]})</h3>
       ${sales ? `<div class="sub" style="margin-bottom:8px">${escapeHtml(sales)}</div>` : ""}
-      ${many && i >= 3 ? `<details><summary>섹션 보기 (${filled.length}개 작성됨)</summary>` : ""}
-      <div class="kv">${filled.map(([k,t]) => `<div class="k">${k}</div><div class="v">${escapeHtml(t)}</div>`).join("") || `<div class="k">–</div><div class="v sub">작성된 섹션 없음</div>`}</div>
-      ${many && i >= 3 ? `</details>` : ""}
+      ${head}${actHtml}
+      <details><summary>보고 상세 (${filled.length}개 섹션)</summary><div class="kv" style="margin-top:8px">${filled.map(([k,t]) => `<div class="k">${k}</div><div class="v">${escapeHtml(t)}</div>`).join("") || `<div class="k">–</div><div class="v sub">작성된 섹션 없음</div>`}</div></details>
       ${r.text ? `<details><summary>원문 보기</summary><pre class="raw">${escapeHtml(r.text)}</pre></details>` : ""}</div>`;
   }).join("");
 }

@@ -1,0 +1,10 @@
+{
+  "name": "store-daily-dashboard",
+  "private": true,
+  "type": "module",
+  "description": "매장 일/주/월 대시보드 수집기 — GitHub Actions에서 npm ci 후 node refresh.ts",
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.14.0",
+    "zod": "^4.6.7"
+  }
+}
