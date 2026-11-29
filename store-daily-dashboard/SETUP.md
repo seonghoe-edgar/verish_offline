@@ -32,6 +32,19 @@
 - 결제는 입장보다 늦어 "결제 −1시간 보정" 토글 제공. 카운터 꺼진 시간의 결제·카운터 장애일은 전환율에서 제외
 - 근무 인원 데이터가 없어 인원 배치는 추정 신호. 근무표가 생기면 시간대별 인원당 방문/매출을 추가할 것
 
+## 지금 할 일 (요약 탭 맨 위)
+
+- 매출 변화를 유입(방문)·전환·객단가로 분해해 유형(유입 감소형/전환 하락형/객단가 하락형)·권장 액션·담당·근거 탭 버튼을 한 줄로 보여줌
+- 임계값: 일 ±20%, 주·월 ±10% / 전환 −3%p / 객단가 −8%. 시간대 인력 신호(최근 4주)·카운터 이상·마감보고 우선 조치(high)도 합류
+- mAsh 미적재일(전 매장 방문 0)은 "데이터 미적재" 한 줄로 묶고, 첫 화면 기본일은 방문 데이터까지 들어온 최신일
+
+## 마감보고 탭 (이슈 보드)
+
+- 상단 KPI: 보고 수·미제출·품절 상품 수·품절로 인한 구매 불발·불량·안전·고객 문의
+- 우선 조치 카드(다매장 반복 품절 → 재고 RT·재입고 공유 등), 품절 순위, 미충족 수요, 제품 피드백, 운영 VOC
+- 매장별 약칭 상품명은 PlayMD 상품 마스터(`products`)와 매칭해 같은 상품으로 집계
+- 매장별 원문은 접힌 상태(한 줄 요약+이슈 칩). `ANTHROPIC_API_KEY`가 있으면 보고별 AI 요약·주간 다이제스트 추가(claude-sonnet-5-5, 원문이 바뀐 보고만 재분석)
+
 ## 체크 포인트 규칙
 
 - 일: 4주 동요일 평균 대비 매출·방문객·구매전환·유입전환 ±25%, 객단가 ±15% (DAILY_ACTION_DIGEST와 같은 임계값)
@@ -59,7 +72,7 @@ Node 24(타입 스트리핑)로 바로 실행. 로컬 자격증명은 `verish_of
 - 워크플로: **main 브랜치** `.github/workflows/store-daily-dashboard.yml` (예약 실행은 기본 브랜치에서만 동작해서 main에 둠)
 - 매일 00:30 UTC = 09:30 KST 예약(GitHub 예약은 수~수십 분 늦게 시작될 수 있음) → `online-folder-snapshot` 체크아웃 → refresh → index.html만 commit/push → Vercel 자동 재배포
 - 수동 실행: GitHub → Actions → "Store daily dashboard" → Run workflow
-- 필요한 Repository secrets(Settings → Secrets and variables → Actions): `PLAYMD_API_KEY`, `PLAYMD_TENANT`, `MASH_EMAIL`, `MASH_PASSWORD`, `MASH_DASHBOARD_UID`, `SLACK_BOT_TOKEN`, `STORE_DASHBOARD_PASSCODE` (값은 verish_offline/.env와 동일)
+- 필요한 Repository secrets(Settings → Secrets and variables → Actions): `PLAYMD_API_KEY`, `PLAYMD_TENANT`, `MASH_EMAIL`, `MASH_PASSWORD`, `MASH_DASHBOARD_UID`, `SLACK_BOT_TOKEN`, `STORE_DASHBOARD_PASSCODE`, `ANTHROPIC_API_KEY`(선택, AI 요약) — 값은 verish_offline/.env와 동일. 웹 폼 대신 `store-daily-dashboard/set-github-secrets.ps1`로 등록(파이프로 넣으면 CRLF가 붙어 복호화 실패)
 - 대시보드는 **어제까지** 확정 데이터. 로컬 작업 스케줄러 `VerishStoreDailyDashboard`는 Actions 확인 후 비활성화(중복 push 방지)
 
 ## Vercel (최초 1회, 사람이 직접)
