@@ -20,6 +20,16 @@
   플래그십 대시보드 둘 다 갱신).
 - `data.json` — 계산 결과 원본 스냅샷(디버깅/검증용).
 
+## 자격증명
+
+이 레포는 public이므로 PlayMD API 키를 코드에 넣지 않습니다. `rt-engine.cjs`는 아래 순서로 읽습니다.
+
+1. 환경변수 `PLAYMD_API_KEY` / `PLAYMD_TENANT`
+2. 환경변수 `VERISH_OFFLINE_ENV`가 가리키는 `.env` 파일
+3. 상위 폴더로 올라가며 처음 찾은 `verish_offline/.env` (기본 위치: `online/../verish_offline/.env`)
+
+키를 재발급하면 `verish_offline/.env`의 `PLAYMD_API_KEY`만 바꾸면 됩니다.
+
 ## 판단 기준 (2026-08-26 기준 합의)
 
 - 판매속도: 최근 7일(오늘 제외, 어제까지) 순판매수량 평균 — `qty` 합계에는 환불/교환(salesType=2)이

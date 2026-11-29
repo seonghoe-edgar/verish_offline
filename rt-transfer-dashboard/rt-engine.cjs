@@ -2,9 +2,62 @@
 // 상호 RT하는 경우의 OOS 위험 + 이동 추천을 계산한다. 애월/신제주(2개 매장) 대시보드와
 // 플래그십(도산/안국/명동/성수, 4개 매장) 대시보드가 이 엔진을 공유한다.
 const https = require('https');
+const fs = require('fs');
+const path = require('path');
 
-const KEY = '47bRHdszb8vBFQcA8lORQxGefmH/Skf0VuWIQJKXjHI=';
-const TENANT = 'deepdive';
+// 자격증명은 코드에 두지 않는다(이 레포는 public). 우선순위:
+//   1) 환경변수 PLAYMD_API_KEY / PLAYMD_TENANT
+//   2) VERISH_OFFLINE_ENV 가 가리키는 .env 파일
+//   3) 상위 폴더로 올라가며 처음 찾은 verish_offline/.env (기본: online/../verish_offline/.env)
+function findEnvFile() {
+  if (process.env.VERISH_OFFLINE_ENV) return process.env.VERISH_OFFLINE_ENV;
+  let dir = __dirname;
+  for (let i = 0; i < 10; i++) {
+    const cand = path.join(dir, 'verish_offline', '.env');
+    if (fs.existsSync(cand)) return cand;
+    const parent = path.dirname(dir);
+    if (parent === dir) break;
+    dir = parent;
+  }
+  return null;
+}
+
+function parseEnvFile(file) {
+  const out = {};
+  for (const raw of fs.readFileSync(file, 'utf-8').split(/\r?\n/)) {
+    const line = raw.trim();
+    if (!line || line.startsWith('#')) continue;
+    const eq = line.indexOf('=');
+    if (eq < 0) continue;
+    const k = line.slice(0, eq).trim().replace(/^export\s+/, '');
+    let v = line.slice(eq + 1).trim();
+    if ((v.startsWith('"') && v.endsWith('"')) || (v.startsWith("'") && v.endsWith("'"))) v = v.slice(1, -1);
+    out[k] = v;
+  }
+  return out;
+}
+
+function loadPlaymdCreds() {
+  let key = process.env.PLAYMD_API_KEY;
+  let tenant = process.env.PLAYMD_TENANT;
+  if (!key || !tenant) {
+    const file = findEnvFile();
+    if (file && fs.existsSync(file)) {
+      const env = parseEnvFile(file);
+      key = key || env.PLAYMD_API_KEY;
+      tenant = tenant || env.PLAYMD_TENANT;
+    }
+  }
+  if (!key || !tenant) {
+    throw new Error(
+      'PlayMD 자격증명을 찾지 못했습니다. verish_offline/.env 의 PLAYMD_API_KEY/PLAYMD_TENANT 를 확인하거나 ' +
+        '환경변수(PLAYMD_API_KEY, PLAYMD_TENANT 또는 VERISH_OFFLINE_ENV)로 지정하세요.'
+    );
+  }
+  return { KEY: key, TENANT: tenant };
+}
+
+const { KEY, TENANT } = loadPlaymdCreds();
 
 function get(apiPath) {
   return new Promise((resolve, reject) => {
