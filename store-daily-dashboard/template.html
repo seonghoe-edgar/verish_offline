@@ -870,7 +870,8 @@ function renderHourly() {
   $("hrCtl").querySelectorAll("button").forEach(b => b.classList.toggle("on", (b.dataset.k === "dow" && b.dataset.v === (S.hrDow ?? "all")) || (b.dataset.k === "lag" && +b.dataset.v === lag) || (b.dataset.k === "rng" && b.dataset.v === rng)));
   if (!rowsAll.length) { $("hrDiag").innerHTML = `<div class="empty">시간대 데이터가 없어요.</div>`; $("hrHeat").innerHTML = ""; charts.hrBar?.destroy(); charts.hrConv?.destroy(); return; }
   const { h, nDays } = hourAgg(rowsAll, lag);
-  const hours = Object.keys(h).map(Number).filter(k => h[k].vis > 0 || h[k].rc > 0).sort((a, b) => a - b);
+  // 방문 0인데 영수증이 하루 0.5건 미만인 시간(오픈 전 정산 등)은 표에서 생략
+  const hours = Object.keys(h).map(Number).filter(k => h[k].vis > 0 || h[k].rc / nDays >= 0.5).sort((a, b) => a - b);
   const totVis = hours.reduce((s, k) => s + h[k].vis, 0), totRcV = hours.reduce((s, k) => s + h[k].rcV, 0), totPay = hours.reduce((s, k) => s + h[k].pay, 0);
   const avgConv = totVis ? totRcV / totVis : null;
   const openH = hours.filter(k => h[k].vis > 0);
