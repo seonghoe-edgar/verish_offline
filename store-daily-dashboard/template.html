@@ -164,7 +164,9 @@ async function decrypt(pass) {
   const base = await crypto.subtle.importKey("raw", new TextEncoder().encode(pass), "PBKDF2", false, ["deriveKey"]);
   const key = await crypto.subtle.deriveKey({ name:"PBKDF2", salt:b64(ENC.salt), iterations:ENC.iter, hash:"SHA-256" }, base, { name:"AES-GCM", length:256 }, false, ["decrypt"]);
   const pt = await crypto.subtle.decrypt({ name:"AES-GCM", iv:b64(ENC.iv) }, key, b64(ENC.ct));
-  return JSON.parse(new TextDecoder().decode(pt));
+  if (!ENC.gz) return JSON.parse(new TextDecoder().decode(pt));
+  const text = await new Response(new Blob([pt]).stream().pipeThrough(new DecompressionStream("gzip"))).text();
+  return JSON.parse(text);
 }
 async function tryOpen(pass, silent) {
   let data;

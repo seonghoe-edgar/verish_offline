@@ -1,49 +1,66 @@
 // 매장별 일/주/월 대시보드 스냅샷 생성기.
 //
-// 소스 (전부 verish_offline의 검증된 클라이언트를 그대로 재사용):
-//   - PlayMD getSalesDetailInfo  -> 영수증 건수 / 판매수량 / 실결제액 / 카테고리(상품코드 4~5번째 글자)
-//   - PlayMD getTaxFreeInfo      -> 외국인(면세) 매출, 여권 국적별 매출
+// 소스:
+//   - PlayMD sales-detailinfo -> 영수증 건수 / 판매수량 / 실결제액 / 카테고리(상품코드 4~5번째 글자)
+//   - PlayMD taxFree_info     -> 외국인(면세) 매출, 여권 국적별 매출
 //   - mAsh "삭제금지)매출시트 기입 자동화" 대시보드 -> 방문객수, 유동인구
 //   - Slack "*-오픈마감보고" / "*-중간관리자" 채널 -> 마감보고 원문 + 섹션 파싱
-// 지표 공식은 verish_offline/src/report/storeMetrics.ts(★Verish_Offline_Store_Master 시트와 100% 일치 검증)와 동일.
+// 지표 공식은 verish_offline/src/report/storeMetrics.ts(★Verish_Offline_Store_Master 시트와 일치 검증)와 동일하고,
+// 외국인 매출만 시트 방식(즉시환급액 차감)으로 보정.
 //
-// 실행: verish_offline 폴더에서  npx tsx ../online/store-daily-dashboard/refresh.ts [--full]
-//   (cwd가 verish_offline이어야 그 폴더의 .env가 로드된다 — run-refresh.ps1이 이렇게 실행)
-// 레포가 public이라 결과 HTML은 패스코드(STORE_DASHBOARD_PASSCODE)로 AES-GCM 암호화해서만 커밋한다.
-// 추가로 마감보고의 직원 이름·근태 블록은 stripStaff()로 제거. 평문 캐시(cache/)는 .gitignore 대상.
+// 실행: (online 폴더에서) node store-daily-dashboard/refresh.ts [--full|--render-only]
+//   - GitHub Actions(.github/workflows/store-daily-dashboard.yml, main 브랜치)가 매일 10시(KST) 실행
+//   - 자격증명: 환경변수(Actions Secrets). 로컬에선 없으면 ../verish_offline/.env (clients.ts)
+// 상태(이력)는 별도 캐시 없이 직전에 배포된 index.html을 복호화해서 이어받는다.
+// 레포가 public이라 HTML은 패스코드(STORE_DASHBOARD_PASSCODE)로 gzip+AES-GCM 암호화하고,
+// 마감보고의 직원 이름·근태는 stripStaff()로 제거한다.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { pbkdf2Sync, randomBytes, createCipheriv } from "node:crypto";
-
-function encrypt(plain: string, passcode: string) {
-  const salt = randomBytes(16);
-  const iv = randomBytes(12);
-  const iter = 150000;
-  const key = pbkdf2Sync(passcode, salt, iter, 32, "sha256");
-  const c = createCipheriv("aes-256-gcm", key, iv);
-  const ct = Buffer.concat([c.update(plain, "utf8"), c.final(), c.getAuthTag()]); // WebCrypto: ct||tag
-  return { v: 1, iter, salt: salt.toString("base64"), iv: iv.toString("base64"), ct: ct.toString("base64") };
-}
-function requirePasscode(): string {
-  const p = process.env.STORE_DASHBOARD_PASSCODE;
-  if (!p) throw new Error("STORE_DASHBOARD_PASSCODE가 verish_offline/.env에 없음");
-  return p;
-}
-import { getSalesDetailInfo, getTaxFreeInfo } from "../../verish_offline/src/endpoints/index.js";
-import { getDashboardData } from "../../verish_offline/src/mash/index.js";
+import { pbkdf2Sync, randomBytes, createCipheriv, createDecipheriv } from "node:crypto";
+import { gzipSync, gunzipSync } from "node:zlib";
 import {
+  env,
+  getSalesDetailInfo,
+  getTaxFreeInfo,
+  getDashboardData,
   listStoreReportChannels,
   getChannelMessages,
   storeNameFromChannel,
-} from "../../verish_offline/src/slack/index.js";
+} from "./clients.ts";
+
+const ITER = 150000;
+function deriveKey(passcode: string, salt: Buffer, iter: number) {
+  return pbkdf2Sync(passcode, salt, iter, 32, "sha256");
+}
+// 페이로드: gzip(JSON) -> AES-256-GCM. WebCrypto 호환을 위해 ct||tag.
+function encrypt(plain: string, passcode: string) {
+  const salt = randomBytes(16);
+  const iv = randomBytes(12);
+  const c = createCipheriv("aes-256-gcm", deriveKey(passcode, salt, ITER), iv);
+  const ct = Buffer.concat([c.update(gzipSync(plain, { level: 9 })), c.final(), c.getAuthTag()]);
+  return { v: 2, gz: true, iter: ITER, salt: salt.toString("base64"), iv: iv.toString("base64"), ct: ct.toString("base64") };
+}
+function decrypt(enc: any, passcode: string): string {
+  const buf = Buffer.from(enc.ct, "base64");
+  const d = createDecipheriv("aes-256-gcm", deriveKey(passcode, Buffer.from(enc.salt, "base64"), enc.iter), Buffer.from(enc.iv, "base64"));
+  d.setAuthTag(buf.subarray(buf.length - 16));
+  const out = Buffer.concat([d.update(buf.subarray(0, buf.length - 16)), d.final()]);
+  return (enc.gz ? gunzipSync(out) : out).toString("utf8");
+}
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const CACHE_DIR = join(HERE, "cache");
-const DAILY_CACHE = join(CACHE_DIR, "daily.json");
-const REPORT_CACHE = join(CACHE_DIR, "reports.json");
 const WEB_OUT = join(HERE, "..", "store-daily-dashboard-web", "index.html");
 const TEMPLATE = join(HERE, "template.html");
+
+// 직전 배포본에서 이력 복원(없으면 빈 상태 -> 전체 수집)
+function loadPrevious(): { rows: DayRow[]; reports: Report[] } {
+  if (!existsSync(WEB_OUT)) return { rows: [], reports: [] };
+  const m = readFileSync(WEB_OUT, "utf8").match(/const ENC = ({.*?});/);
+  if (!m) return { rows: [], reports: [] };
+  const p = JSON.parse(decrypt(JSON.parse(m[1]), env("STORE_DASHBOARD_PASSCODE")));
+  return { rows: p.rows ?? [], reports: p.reports ?? [] };
+}
 
 const HISTORY_START = "2026-01-01";
 const REFETCH_DAYS = 7; // 매 실행 시 최근 7일은 다시 받아 환불·지연 입력 반영
@@ -319,30 +336,15 @@ async function collectReports(sinceIso: string, existing: Report[]) {
 // ---------- main ----------
 async function main() {
   const full = process.argv.includes("--full");
-  mkdirSync(CACHE_DIR, { recursive: true });
-
   const yesterday = addDays(kstToday(), -1);
-  let rows: DayRow[] = !full && existsSync(DAILY_CACHE) ? JSON.parse(readFileSync(DAILY_CACHE, "utf8")) : [];
-  if (process.argv.includes("--refetch-taxfree")) {
-    // 캐시 전 기간의 면세(외국인·국적) 값만 다시 받아 교체(공식 변경 시 사용).
-    const byKey = new Map(rows.map((r) => [`${r.d}|${r.s}`, r]));
-    for (const r of rows) { r.fx = 0; r.fxN = 0; r.nat = {}; }
-    const first = rows.reduce((m, r) => (r.d < m ? r.d : m), "9999");
-    const last = rows.reduce((m, r) => (r.d > m ? r.d : m), "");
-    const dummy: DayRow = { d: "", s: "", ft: null, vis: null, rc: 0, qty: 0, tag: 0, pay: 0, fx: 0, fxN: 0, nat: {}, cat: {} };
-    await collectTaxFree(first, last, (d, s) => byKey.get(`${d}|${s}`) ?? dummy);
-    writeFileSync(DAILY_CACHE, JSON.stringify(rows));
-    const reports: Report[] = existsSync(REPORT_CACHE) ? JSON.parse(readFileSync(REPORT_CACHE, "utf8")) : [];
-    return render(rows, reports, last);
-  }
-  if (process.argv.includes("--render-only")) {
-    // 수집 없이 캐시로 HTML만 다시 만든다(템플릿 수정 확인용).
-    const reports: Report[] = existsSync(REPORT_CACHE) ? JSON.parse(readFileSync(REPORT_CACHE, "utf8")) : [];
-    return render(rows, reports, rows.reduce((m, r) => (r.d > m ? r.d : m), ""));
-  }
-  const lastCached = rows.reduce((m, r) => (r.d > m ? r.d : m), "");
-  const from = rows.length ? addDays(lastCached < yesterday ? lastCached : yesterday, -REFETCH_DAYS + 1) : HISTORY_START;
-  // 오늘(부분 적재)은 넣지 않는다 — 10시 실행 기준 어제까지 확정.
+  const prev = full ? { rows: [], reports: [] } : loadPrevious();
+  let rows: DayRow[] = prev.rows;
+  const lastPrev = rows.reduce((m, r) => (r.d > m ? r.d : m), "");
+
+  if (process.argv.includes("--render-only")) return render(rows, prev.reports, lastPrev);
+
+  // 최근 7일은 매번 다시 받아 환불·지연 입력 반영. 오늘(부분 적재)은 제외 — 10시 실행 기준 어제까지 확정.
+  const from = rows.length ? addDays(lastPrev < yesterday ? lastPrev : yesterday, -REFETCH_DAYS + 1) : HISTORY_START;
   const to = yesterday;
   console.log(`refresh ${from} ~ ${to}${full ? " (full)" : ""}`);
 
@@ -356,8 +358,7 @@ async function main() {
         d, s: st.code, ft: null, vis: null, rc: 0, qty: 0, tag: 0, pay: 0, fx: 0, fxN: 0, nat: {}, cat: {},
       };
       if (st.mash) {
-        const v = mash.vis.get(`${d}|${st.mash}`);
-        r.vis = v ?? null;
+        r.vis = mash.vis.get(`${d}|${st.mash}`) ?? null;
         r.ft = mash.placesWithFt.has(st.mash) ? mash.ft.get(`${d}|${st.mash}`) ?? null : null;
       }
       if (r.rc === 0 && r.pay === 0 && !r.vis) continue; // 오픈 전/휴점: 행 생략
@@ -365,21 +366,18 @@ async function main() {
     }
   }
   rows.sort((a, b) => (a.d === b.d ? a.s.localeCompare(b.s) : a.d.localeCompare(b.d)));
-  writeFileSync(DAILY_CACHE, JSON.stringify(rows));
 
-  const prevReports: Report[] = !full && existsSync(REPORT_CACHE) ? JSON.parse(readFileSync(REPORT_CACHE, "utf8")) : [];
-  const reportSince = prevReports.length ? addDays(to, -REFETCH_DAYS) : addDays(kstToday(), -REPORT_KEEP_DAYS);
-  const reports = await collectReports(reportSince, prevReports);
-  writeFileSync(REPORT_CACHE, JSON.stringify(reports));
+  // 원문은 최근 14일만 남기므로 그보다 조금 넓게(16일) 다시 받아 원문을 채운다.
+  const reportSince = prev.reports.length ? addDays(to, -15) : addDays(kstToday(), -REPORT_KEEP_DAYS);
+  const reports = await collectReports(reportSince, prev.reports);
   render(rows, reports, to);
 }
 
 function render(rows: DayRow[], rawReports: Report[], to: string) {
-  // 캐시에 예전 형식/직원 블록이 남아 있어도 출력 직전에 항상 다시 파싱·정제한다.
-  // 페이지 용량 때문에 원문(text)은 최근 14일만 싣고, 그 이전은 파싱된 섹션만 남긴다.
+  // 원문이 있으면 항상 다시 파싱·정제(직원 정보 제거 규칙 변경 반영). 원문은 최근 14일만 싣는다(용량).
   const rawCutoff = addDays(to, -13);
   const reports = rawReports
-    .map((r) => parseReport(r.store, r.ts, r.text))
+    .map((r) => (r.text ? parseReport(r.store, r.ts, r.text) : r))
     .map((r) => (r.date >= rawCutoff ? r : { ...r, text: "" }));
   const generatedAt = new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 16).replace("T", " ");
   const payload = {
@@ -395,13 +393,11 @@ function render(rows: DayRow[], rawReports: Report[], to: string) {
     rows,
     reports,
   };
-
-  const enc = encrypt(JSON.stringify(payload), requirePasscode());
+  const enc = encrypt(JSON.stringify(payload), env("STORE_DASHBOARD_PASSCODE"));
   const tpl = readFileSync(TEMPLATE, "utf8");
   const html = tpl.replace("__ENCRYPTED_PAYLOAD__", () => JSON.stringify(enc)).replaceAll("__GENERATED_AT__", generatedAt);
   mkdirSync(dirname(WEB_OUT), { recursive: true });
   writeFileSync(WEB_OUT, html, "utf8");
-  if (process.argv.includes("--plain")) writeFileSync(join(CACHE_DIR, "payload.json"), JSON.stringify(payload));
   console.log(`written ${WEB_OUT} rows=${rows.length} reports=${reports.length} size=${html.length}`);
 }
 
