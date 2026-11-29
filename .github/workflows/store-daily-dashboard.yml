@@ -1,0 +1,61 @@
+# 매장 일/주/월 대시보드 일일 갱신 (PC가 꺼져 있어도 GitHub 서버에서 실행)
+# - 예약 실행은 기본 브랜치(main)의 워크플로만 돌기 때문에 이 파일은 main에 두고,
+#   실제 코드/배포 파일은 online-folder-snapshot 브랜치를 체크아웃해서 갱신·push 한다.
+# - 코드·설명: online-folder-snapshot 브랜치 store-daily-dashboard/SETUP.md
+# - GitHub 예약 실행은 수~수십 분 늦게 시작될 수 있어 09:30 KST(00:30 UTC)에 건다.
+name: Store daily dashboard
+
+on:
+  schedule:
+    - cron: "30 0 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: store-daily-dashboard
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: online-folder-snapshot
+          fetch-depth: 1
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: Refresh data
+        env:
+          PLAYMD_API_KEY: ${{ secrets.PLAYMD_API_KEY }}
+          PLAYMD_TENANT: ${{ secrets.PLAYMD_TENANT }}
+          MASH_EMAIL: ${{ secrets.MASH_EMAIL }}
+          MASH_PASSWORD: ${{ secrets.MASH_PASSWORD }}
+          MASH_DASHBOARD_UID: ${{ secrets.MASH_DASHBOARD_UID }}
+          SLACK_BOT_TOKEN: ${{ secrets.SLACK_BOT_TOKEN }}
+          STORE_DASHBOARD_PASSCODE: ${{ secrets.STORE_DASHBOARD_PASSCODE }}
+        run: |
+          for i in 1 2 3; do
+            node store-daily-dashboard/refresh.ts && exit 0
+            echo "attempt $i failed, retrying in 60s"; sleep 60
+          done
+          exit 1
+
+      - name: Commit and push
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add store-daily-dashboard-web/index.html
+          if git diff --cached --quiet; then echo "no change"; exit 0; fi
+          git commit -m "Store daily dashboard refresh - $(TZ=Asia/Seoul date '+%Y-%m-%d %H:%M')"
+          for i in 1 2 3; do
+            git pull --rebase -q origin online-folder-snapshot && git push origin HEAD:online-folder-snapshot && exit 0
+            sleep 10
+          done
+          exit 1
