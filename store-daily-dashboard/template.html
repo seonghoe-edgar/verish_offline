@@ -64,9 +64,34 @@ tbody tr:hover { background:var(--surface-2); }
 tr.sel { background:var(--surface-2); font-weight:600; }
 tr.clickable { cursor:pointer; }
 .scroll { overflow-x:auto; }
-.checks { list-style:none; margin:0; padding:0; }
-.checks li { display:flex; gap:10px; padding:8px 0; border-bottom:1px solid var(--border); align-items:flex-start; }
-.checks li:last-child { border-bottom:0; }
+.checksum { display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin-bottom:12px; }
+.sumchip { display:inline-flex; align-items:center; gap:6px; border-radius:999px; padding:4px 12px; font-size:13px; }
+.sumchip b { font-variant-numeric:tabular-nums; }
+.sumchip.off { opacity:.4; text-decoration:line-through; }
+.dot { display:inline-block; width:10px; height:10px; border-radius:50%; flex:none; vertical-align:-1px; }
+.d-critical { background:var(--critical); } .d-serious { background:var(--serious); } .d-warning { background:var(--warning); } .d-info { background:var(--muted); } .d-good { background:var(--good); }
+.cgrid { display:grid; grid-template-columns:repeat(auto-fill, minmax(330px, 1fr)); gap:12px; }
+.ccard { border:1px solid var(--border); border-left:5px solid var(--border); border-radius:10px; padding:10px 12px; background:var(--surface); min-width:0; }
+.ccard.lv-critical { border-left-color:var(--critical); } .ccard.lv-serious { border-left-color:var(--serious); } .ccard.lv-warning { border-left-color:var(--warning); } .ccard.lv-good { border-left-color:var(--good); } .ccard.lv-info { border-left-color:var(--muted); }
+.ccard-h { display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; font-size:15px; }
+.ccard-h .mini { font-size:12px; color:var(--text-2); display:inline-flex; gap:4px; align-items:center; }
+.linkbtn { border:0; background:none; padding:0; font-weight:700; font-size:15px; cursor:pointer; color:var(--text); text-decoration:underline; text-underline-offset:3px; text-decoration-color:var(--border); }
+.kchips { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:6px; }
+.kchip { font-size:12px; font-weight:600; padding:3px 8px; border-radius:6px; font-variant-numeric:tabular-nums; cursor:help; }
+.k-warning { background:color-mix(in srgb, var(--down) 14%, transparent); color:var(--down); }
+.k-good { background:color-mix(in srgb, var(--up) 14%, transparent); color:var(--up); }
+.issue { display:flex; gap:8px; padding:6px 0; border-top:1px solid var(--border); align-items:flex-start; }
+.issue .dot { margin-top:5px; }
+.issue .it { font-weight:600; font-size:13px; }
+.issue .id { font-size:12px; color:var(--text-2); display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; cursor:pointer; }
+.issue .id.open { -webkit-line-clamp:unset; }
+.ptable td, .ptable th { padding:5px 8px; font-size:12.5px; }
+.ptable tr.tot td { font-weight:700; border-top:2px solid var(--text-2); background:var(--surface-2); }
+.ptable tr.sub td { background:var(--surface-2); font-weight:600; }
+.ptable th.grp { text-align:center; border-bottom:1px solid var(--border); }
+.rangebar { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-bottom:10px; }
+.rangebar label { font-size:12px; color:var(--text-2); display:inline-flex; gap:6px; align-items:center; }
+.tscroll { overflow:auto; max-height:560px; }
 .badge { flex:none; display:inline-flex; align-items:center; gap:4px; font-size:11px; font-weight:700; padding:2px 8px; border-radius:999px; color:#111; min-width:64px; justify-content:center; }
 .b-critical { background:var(--critical); color:#fff; } .b-serious { background:var(--serious); } .b-warning { background:var(--warning); } .b-info { background:var(--surface-2); color:var(--text-2); border:1px solid var(--border); } .b-good { background:var(--good); color:#fff; }
 .check-store { font-weight:600; margin-right:4px; }
@@ -87,6 +112,30 @@ pre.raw { white-space:pre-wrap; font-family:inherit; font-size:12px; color:var(-
 #gate input { flex:1; padding:10px; }
 #gate .err { color:var(--down); font-size:13px; min-height:18px; }
 .hidden { display:none !important; }
+.tabs { display:flex; gap:2px; border-bottom:1px solid var(--border); margin:0 0 16px; overflow-x:auto; }
+.tabs button { border:0; border-bottom:3px solid transparent; border-radius:0; background:none; padding:10px 14px; font-weight:600; color:var(--text-2); white-space:nowrap; }
+.tabs button.on { color:var(--text); border-bottom-color:var(--accent); }
+.tabs .cnt { font-size:11px; background:var(--surface-2); border-radius:999px; padding:1px 7px; margin-left:2px; }
+section[data-p] { display:none; } section[data-p].on { display:block; }
+.card-h { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px; }
+.card-h h2 { margin:0; }
+.heroes { display:grid; grid-template-columns:repeat(4, 1fr); gap:12px; margin-bottom:12px; }
+@media (max-width:900px) { .heroes { grid-template-columns:repeat(2, 1fr); } }
+.hero { background:var(--surface); border:1px solid var(--border); border-radius:12px; padding:14px 16px; min-width:0; }
+.hero .k { color:var(--text-2); font-size:13px; font-weight:600; }
+.hero .v { font-size:28px; font-weight:700; letter-spacing:-0.5px; margin:4px 0 6px; font-variant-numeric:tabular-nums; }
+.hero .row { display:flex; justify-content:space-between; align-items:flex-end; gap:8px; }
+.pill { display:inline-block; font-size:12px; font-weight:700; padding:2px 8px; border-radius:999px; background:var(--surface-2); font-variant-numeric:tabular-nums; }
+.pill.up { background:color-mix(in srgb, var(--up) 14%, transparent); }
+.pill.down { background:color-mix(in srgb, var(--down) 14%, transparent); }
+.hero .base { font-size:11.5px; color:var(--muted); margin-top:4px; }
+.spark { width:110px; height:34px; flex:none; }
+.tiles.small { grid-template-columns:repeat(auto-fill, minmax(160px, 1fr)); margin-bottom:16px; }
+.tiles.small .v { font-size:17px; }
+.dbar { background-image:linear-gradient(90deg, color-mix(in srgb, var(--s1) 22%, transparent), color-mix(in srgb, var(--s1) 22%, transparent)); background-repeat:no-repeat; background-position:right center; }
+td.pos { background:color-mix(in srgb, var(--up) 12%, transparent); color:var(--up); font-weight:600; }
+td.neg { background:color-mix(in srgb, var(--down) 12%, transparent); color:var(--down); font-weight:600; }
+tr.we td:first-child { color:var(--s2); }
 .empty { color:var(--muted); padding:12px 0; }
 </style>
 </head>
@@ -113,46 +162,64 @@ pre.raw { white-space:pre-wrap; font-family:inherit; font-size:12px; color:var(-
     <button id="nextBtn" aria-label="다음 기간">▶</button>
     <span class="sub" id="cmpLabel"></span>
   </div>
+  <nav class="tabs" id="tabs">
+    <button data-t="sum">요약</button><button data-t="tbl">기간별 표</button><button data-t="cmp">매장 비교</button><button data-t="mix">국가·카테고리</button><button data-t="rep">마감보고 <span id="repCount" class="cnt"></span></button>
+  </nav>
 
-  <div class="card"><h2>체크 포인트</h2><ul class="checks" id="checks"></ul></div>
-
-  <div class="card">
-    <h2 id="kpiTitle">핵심 지표</h2>
-    <div class="group-label">유입</div><div class="tiles" id="tilesIn"></div>
-    <div class="group-label">구매</div><div class="tiles" id="tilesBuy"></div>
-  </div>
-
-  <div class="card">
-    <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:8px">
-      <h2 style="margin:0" id="trendTitle">추이</h2>
-      <select id="metricSel" aria-label="지표"></select>
-    </div>
-    <div class="chart-box"><canvas id="trendChart"></canvas></div>
-    <div class="note" id="trendNote"></div>
-  </div>
-
-  <div class="card">
-    <h2>매장 비교 <span class="sub">— 행을 누르면 해당 매장으로 전환</span></h2>
-    <div class="scroll"><table id="storeTable"></table></div>
-    <div class="note">유입전환율 = 방문객 ÷ 유동인구(유동인구 센서가 있는 매장·일자만). 구매전환율 = 영수증 ÷ 방문객. 증감은 비교 기간 대비(비율 지표는 %p).</div>
-  </div>
-
-  <div class="grid2">
+  <section data-p="sum">
+    <div class="heroes" id="heroes"></div>
+    <div class="tiles small" id="tilesSmall"></div>
+    <div class="card"><div class="card-h"><h2 id="checkTitle">체크 포인트</h2><span class="sub" id="checkBase"></span></div><div class="checksum" id="checkSummary"></div><div id="checks"></div></div>
     <div class="card">
-      <h2>국가별 매출</h2>
-      <div class="chart-box" style="height:300px"><canvas id="natChart"></canvas></div>
-      <div class="scroll"><table id="natTable"></table></div>
-      <div class="note">국적은 면세 영수증의 여권 국적 기준. "내국인·비면세"는 실결제액 − 면세 매출(면세 미신청 외국인 포함).</div>
+      <div class="card-h"><h2 id="trendTitle">추이</h2><select id="metricSel" aria-label="지표"></select></div>
+      <div class="chart-box"><canvas id="trendChart"></canvas></div>
+      <div class="note" id="trendNote"></div>
     </div>
-    <div class="card">
-      <h2>카테고리별 비중 <span class="sub">(실결제액 기준)</span></h2>
-      <div class="legend" id="catLegend"></div>
-      <div class="chart-box" id="catBox" style="height:320px"><canvas id="catChart"></canvas></div>
-      <div class="scroll"><table id="catTable"></table></div>
-    </div>
-  </div>
+  </section>
 
-  <div class="card"><h2 id="repTitle">마감보고</h2><div id="reports"></div></div>
+  <section data-p="tbl">
+    <div class="card">
+      <div class="card-h"><h2 id="ptTitle">기간별 지표</h2><span class="sub">엑셀 매장 탭과 같은 구성 · 기간 단위는 상단 일/주/월을 따름</span></div>
+      <div class="rangebar">
+        <label>시작 <input type="date" id="ptFrom"></label>
+        <label>종료 <input type="date" id="ptTo"></label>
+        <span class="seg" id="ptQuick"></span>
+        <label><input type="checkbox" id="ptNat"> 국가별 열</label>
+        <button id="ptCsv">CSV 다운로드</button>
+      </div>
+      <div class="tscroll"><table class="ptable" id="ptTable"></table></div>
+      <div class="note">실결제 막대 = 표 안 최대값 대비. 일 단위는 주차 소계, 주 단위는 월 소계 행을 함께 보여요. 마지막 행 합계의 비율 지표는 기간 전체 합계 기준.</div>
+    </div>
+  </section>
+
+  <section data-p="cmp">
+    <div class="card">
+      <div class="card-h"><h2>매장 비교</h2><span class="sub">행을 누르면 해당 매장으로 전환 · 색 = 비교 기간 대비 증감</span></div>
+      <div class="scroll"><table id="storeTable"></table></div>
+      <div class="note">유입전환율 = 방문객 ÷ 유동인구(센서 있는 매장·일자만). 구매전환율 = 영수증 ÷ 방문객. 비율 지표 증감은 %p.</div>
+    </div>
+  </section>
+
+  <section data-p="mix">
+    <div class="grid2">
+      <div class="card">
+        <h2>국가별 매출</h2>
+        <div class="chart-box" style="height:300px"><canvas id="natChart"></canvas></div>
+        <div class="scroll"><table id="natTable"></table></div>
+        <div class="note">국적은 면세 영수증의 여권 국적 기준. "내국인·비면세"는 실결제액 − 면세 매출(면세 미신청 외국인 포함).</div>
+      </div>
+      <div class="card">
+        <h2>카테고리별 비중 <span class="sub">(실결제액 기준)</span></h2>
+        <div class="legend" id="catLegend"></div>
+        <div class="chart-box" id="catBox" style="height:320px"><canvas id="catChart"></canvas></div>
+        <div class="scroll"><table id="catTable"></table></div>
+      </div>
+    </div>
+  </section>
+
+  <section data-p="rep">
+    <div class="card"><h2 id="repTitle">마감보고</h2><div id="reports"></div></div>
+  </section>
 </div>
 
 <script>
@@ -194,7 +261,7 @@ const monday = (iso) => addDays(iso, -((dow(iso) + 6) % 7));
 const cssVar = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 const isoWeekNo = (iso) => { const d = new Date(iso + "T00:00:00Z"); const day = (d.getUTCDay() + 6) % 7; d.setUTCDate(d.getUTCDate() - day + 3); const y = d.getUTCFullYear(); const j = new Date(Date.UTC(y,0,4)); return 1 + Math.round(((d - j) / 864e5 - 3 + ((j.getUTCDay() + 6) % 7)) / 7); };
 
-let D, S = { store:"ALL", unit:"day", period:null, metric:"pay" };
+let D, S = { store:"ALL", unit:"day", period:null, metric:"pay", tab:"sum", levels:new Set(["critical","serious","warning","good"]), pt:{} };
 const charts = {};
 
 function agg(rows) {
@@ -262,6 +329,13 @@ function init(data) {
   $("periodSel").onchange = (e) => { S.period = e.target.value; render(); };
   $("metricSel").onchange = (e) => { S.metric = e.target.value; renderTrend(); };
   $("prevBtn").onclick = () => step(1); $("nextBtn").onclick = () => step(-1);
+  const lv = store.get("sdd-levels"); if (lv !== null) S.levels = new Set(lv.split(",").filter(Boolean));
+  const tb = store.get("sdd-tab"); if (tb) S.tab = tb;
+  $("tabs").querySelectorAll("button").forEach(b => b.onclick = () => { S.tab = b.dataset.t; store.set("sdd-tab", S.tab); renderActive(); });
+  $("ptFrom").onchange = () => { S.pt[S.unit] = [$("ptFrom").value, $("ptTo").value]; renderPeriodTable(); };
+  $("ptTo").onchange = $("ptFrom").onchange;
+  $("ptNat").onchange = renderPeriodTable;
+  $("ptCsv").onclick = downloadCsv;
   matchMedia("(prefers-color-scheme: dark)").addEventListener("change", render);
   render();
 }
@@ -286,8 +360,20 @@ function render() {
   $("unitSeg").querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.u === S.unit));
   $("storeSel").value = S.store;
   const c = cmpRange(S.unit, S.period);
-  $("cmpLabel").textContent = `비교: ${c.label}${c.base ? " · 체크 기준: " + c.base.label : ""}`;
-  renderKpis(); renderChecks(); renderTrend(); renderStoreTable(); renderNation(); renderCategory(); renderReports();
+  $("cmpLabel").textContent = `비교 기준: ${c.label}`;
+  const range = clampEnd(periodRange(S.unit, S.period));
+  const labels = S.store === "ALL" ? D.stores.map(s => s.label) : [storeLabel(S.store)];
+  $("repCount").textContent = D.reports.filter(r => labels.includes(r.store) && r.date >= range[0] && r.date <= range[1]).length;
+  renderActive();
+}
+function renderActive() {
+  $("tabs").querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.t === S.tab));
+  document.querySelectorAll("section[data-p]").forEach(s => s.classList.toggle("on", s.dataset.p === S.tab));
+  if (S.tab === "sum") { renderKpis(); renderChecks(); renderTrend(); }
+  else if (S.tab === "tbl") renderPeriodTable();
+  else if (S.tab === "cmp") renderStoreTable();
+  else if (S.tab === "mix") { renderNation(); renderCategory(); }
+  else renderReports();
 }
 
 // ---------------- KPI tiles ----------------
@@ -298,30 +384,145 @@ function delta(cur, prev, kind) {
   const r = cur / prev - 1; const cls = r > 0.005 ? "up" : r < -0.005 ? "down" : "";
   return `<span class="${cls}">${r >= 0 ? "▲" : "▼"} ${Math.abs(r*100).toFixed(1)}%</span>`;
 }
+// 기간 키 목록(오래된 → 최신) 중 key까지 n개
+function prevKeys(unit, key, n) { const ks = periodKeys(unit).slice().reverse(); const i = ks.indexOf(key); return ks.slice(Math.max(0, i - n + 1), i + 1); }
+const metricOf = (a, key) => key === "vis" ? a.visAll : key === "ft" ? a.ftAll : a[key];
+function spark(key) {
+  const ks = prevKeys(S.unit, S.period, 12);
+  const vol = S.unit !== "day" && ["pay","vis","rc","ft"].includes(key); // 주·월 규모 지표는 일평균으로(진행 중 기간 왜곡 방지)
+  const vals = ks.map(k => { const a = agg(rowsIn(clampEnd(periodRange(S.unit, k)), S.store)); const v = metricOf(a, key); return vol && v != null ? v / Math.max(a.nDays, 1) : v; });
+  const pts = vals.map((v, i) => [i, v]).filter(([, v]) => v != null && isFinite(v));
+  if (pts.length < 2) return "";
+  const lo = Math.min(...pts.map(p => p[1])), hi = Math.max(...pts.map(p => p[1])), W = 110, H = 34, pad = 3;
+  const x = (i) => pad + i * (W - 2 * pad) / (vals.length - 1);
+  const y = (v) => hi === lo ? H / 2 : H - pad - (v - lo) / (hi - lo) * (H - 2 * pad);
+  const d = pts.map(([i, v], j) => (j ? "L" : "M") + x(i).toFixed(1) + " " + y(v).toFixed(1)).join(" ");
+  const [li, lv] = pts[pts.length - 1];
+  const tip = vals.map(v => fmtMetric(key, v)).join(" → ");
+  return `<svg class="spark" viewBox="0 0 ${W} ${H}" role="img" aria-label="최근 ${ks.length}개 기간 추이"><title>최근 ${ks.length}개 기간${vol ? "(일평균)" : ""}: ${tip}</title><path d="${d}" fill="none" stroke="var(--s1)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/><circle cx="${x(li).toFixed(1)}" cy="${y(lv).toFixed(1)}" r="3" fill="var(--s1)"/></svg>`;
+}
+function deltaPill(cur, prev, kind) {
+  const h = delta(cur, prev, kind);
+  const cls = h.includes('class="up"') ? "up" : h.includes('class="down"') ? "down" : "";
+  return `<span class="pill ${cls}">${h}</span>`;
+}
 function renderKpis() {
   const range = clampEnd(periodRange(S.unit, S.period));
   const cur = agg(rowsIn(range, S.store));
   const c = cmpRange(S.unit, S.period);
   const prev = aggRanges(c.ranges, S.store);
   const base = c.base ? avgOf(c.base.ranges, S.store) : null;
-  $("kpiTitle").textContent = `핵심 지표 — ${storeLabel(S.store)} · ${periodText(S.unit, S.period)}`;
   const hasFt = S.store === "ALL" ? D.stores.some(s => s.hasFt) : D.stores.find(s => s.code === S.store)?.hasFt;
-  const tile = (k, v, d) => `<div class="tile"><div class="k">${k}</div><div class="v">${v}</div><div class="d">${d}</div></div>`;
-  const dd = (key, kind) => `${c.label} ${delta(cur[key], prev[key], kind)}` + (base ? `<br>4주 평균 ${delta(cur[key], base[key], kind)}` : "");
-  $("tilesIn").innerHTML = [
-    tile("유동인구", hasFt ? fmtN(cur.ftAll) : "센서 없음", hasFt ? dd("ftAll","num") : "mAsh 유동인구 미설치 매장"),
-    tile("방문객", fmtN(cur.visAll), dd("visAll","num")),
-    tile("유입전환율", fmtP(cur.visitConv), hasFt ? dd("visitConv","rate") : "–"),
+  const hero = (k, v, key, kind) => `<div class="hero"><div class="k">${k}</div><div class="row"><div><div class="v">${v}</div>${deltaPill(cur[key], prev[key], kind)} <span class="sub">${c.label}</span>`
+    + (base ? `<div class="base">4주 동요일 평균 대비 ${delta(cur[key], base[key], kind)}</div>` : "") + `</div>${spark(key === "visAll" ? "vis" : key)}</div></div>`;
+  $("heroes").innerHTML = [
+    hero("매출(실결제)", fmtW(cur.pay) + "원", "pay", "num"),
+    hero("방문객", fmtN(cur.visAll) + "명", "visAll", "num"),
+    hero("구매전환율", fmtP(cur.conv), "conv", "rate"),
+    hero("객단가", fmtN(cur.aov) + "원", "aov", "num"),
   ].join("");
-  $("tilesBuy").innerHTML = [
-    tile("매출(실결제)", fmtW(cur.pay), dd("pay","num")),
-    tile("영수증 건수", fmtN(cur.rc), dd("rc","num")),
-    tile("구매전환율", fmtP(cur.conv), dd("conv","rate")),
-    tile("객단가", fmtN(cur.aov) + "원", dd("aov","num")),
-    tile("UPT", fmtX(cur.upt), dd("upt","num")),
-    tile("외국인 매출 비중", fmtP(cur.fxShare), dd("fxShare","rate")),
-    tile("할인율(정가 대비)", fmtP(cur.disc), dd("disc","rate")),
+  const tile = (k, v, key, kind) => `<div class="tile"><div class="k">${k}</div><div class="v">${v}</div><div class="d">${key ? delta(cur[key], prev[key], kind) : "&nbsp;"}</div></div>`;
+  $("tilesSmall").innerHTML = [
+    tile("유동인구", hasFt ? fmtN(cur.ftAll) : "센서 없음", hasFt ? "ftAll" : null, "num"),
+    tile("유입전환율", fmtP(cur.visitConv), hasFt ? "visitConv" : null, "rate"),
+    tile("영수증 건수", fmtN(cur.rc), "rc", "num"),
+    tile("UPT", fmtX(cur.upt), "upt", "num"),
+    tile("외국인 매출 비중", fmtP(cur.fxShare), "fxShare", "rate"),
+    tile("할인율(정가 대비)", fmtP(cur.disc), "disc", "rate"),
   ].join("");
+  $("checkBase").textContent = c.base ? `기준: ${c.base.label} 대비 ±25%(객단가 ±15%)` : `기준: ${c.label} 대비 ±15%(객단가 ±10%)`;
+}
+
+// ---------------- 기간별 표 ----------------
+function defaultPtRange(unit) {
+  const L = D.lastDate;
+  if (unit === "day") return [addDays(L, -13), L];
+  if (unit === "week") return [addDays(monday(L), -7 * 11), L];
+  return [L.slice(0, 4) + "-01-01", L];
+}
+const PT_COLS = [
+  ["유입", [["유동인구", a => a.ftAll, fmtN], ["방문객", a => a.visAll, fmtN], ["유입전환", a => a.visitConv, v => fmtP(v)]]],
+  ["구매", [["영수증", a => a.rc, fmtN], ["구매전환", a => a.conv, v => fmtP(v)], ["수량", a => a.qty, fmtN], ["UPT", a => a.upt, fmtX], ["객단가", a => a.aov, fmtN]]],
+  ["매출", [["정상가", a => a.tag, fmtN], ["실결제", a => a.pay, fmtN], ["할인율", a => a.disc, v => fmtP(v)]]],
+  ["외국인", [["매출", a => a.fx, fmtN], ["비중", a => a.fxShare, v => fmtP(v)]]],
+];
+function ptData() {
+  let [from, to] = S.pt[S.unit] ?? defaultPtRange(S.unit);
+  if (to > D.lastDate) to = D.lastDate;
+  if (from > to) [from, to] = [to, from];
+  const keys = periodKeys(S.unit).filter(k => { const [a, b] = periodRange(S.unit, k); return b >= from && a <= to; }).reverse();
+  const clip = (rg) => [rg[0] < from ? from : rg[0], rg[1] > to ? to : rg[1]];
+  const labelOf = (k) => S.unit === "day" ? `${k} (${DOW[dow(k)]})` : S.unit === "week" ? `${k.slice(2)} (${isoWeekNo(k)}주차)` : `${k.replace("-", "년 ")}월`;
+  const groupOf = (k) => S.unit === "day" ? monday(k) : S.unit === "week" ? k.slice(0, 7) : null;
+  const lines = [];
+  let g = null, gRows = [], gN = 0;
+  const flush = () => {
+    if (g && gN > 1) lines.push({ type: "sub", label: S.unit === "day" ? `${isoWeekNo(g)}주차 소계` : `${g.replace("-", "년 ")}월 소계`, a: agg(gRows) });
+    gRows = []; gN = 0;
+  };
+  for (const k of keys) {
+    const gk = groupOf(k);
+    if (gk !== g) { flush(); g = gk; }
+    const rs = rowsIn(clip(clampEnd(periodRange(S.unit, k))), S.store);
+    gRows.push(...rs); gN++;
+    lines.push({ type: "row", key: k, label: labelOf(k), a: agg(rs), we: S.unit === "day" && (dow(k) === 0 || dow(k) === 6) });
+  }
+  flush();
+  lines.push({ type: "tot", label: "합계", a: agg(rowsIn([from, to], S.store)) });
+  let nats = [];
+  if ($("ptNat").checked) {
+    const tot = lines[lines.length - 1].a.nat;
+    nats = Object.entries(tot).sort((x, y) => y[1][0] - x[1][0]).slice(0, 8).map(([k]) => k);
+  }
+  return { from, to, lines, nats };
+}
+function renderPeriodTable() {
+  const pr = S.pt[S.unit] ?? defaultPtRange(S.unit);
+  $("ptFrom").value = pr[0];
+  $("ptTo").value = pr[1] > D.lastDate ? D.lastDate : pr[1];
+  $("ptFrom").min = $("ptTo").min = D.rows[0].d;
+  $("ptFrom").max = $("ptTo").max = D.lastDate;
+  const quick = S.unit === "day" ? [["최근 14일", 14], ["최근 30일", 30], ["이번 달", "m"]]
+    : S.unit === "week" ? [["최근 8주", 8], ["최근 12주", 12], ["올해", "y"]] : [["최근 6개월", 6], ["올해", "y"]];
+  $("ptQuick").innerHTML = quick.map(([l, v]) => `<button data-v="${v}">${l}</button>`).join("");
+  $("ptQuick").querySelectorAll("button").forEach(b => b.onclick = () => {
+    const v = b.dataset.v, L = D.lastDate;
+    let f;
+    if (v === "m") f = L.slice(0, 7) + "-01";
+    else if (v === "y") f = L.slice(0, 4) + "-01-01";
+    else if (S.unit === "day") f = addDays(L, -(+v - 1));
+    else if (S.unit === "week") f = addDays(monday(L), -7 * (+v - 1));
+    else { const d = new Date(L.slice(0, 7) + "-01T00:00:00Z"); d.setUTCMonth(d.getUTCMonth() - (+v - 1)); f = d.toISOString().slice(0, 10); }
+    S.pt[S.unit] = [f, L];
+    renderPeriodTable();
+  });
+  const { from, to, lines, nats } = ptData();
+  $("ptTitle").textContent = `기간별 지표 — ${storeLabel(S.store)} · ${from} ~ ${to}`;
+  const maxPay = Math.max(1, ...lines.filter(l => l.type === "row").map(l => l.a.pay));
+  const head1 = `<th rowspan="2">기간</th>` + PT_COLS.map(([g, cs]) => `<th class="grp" colspan="${cs.length}">${g}</th>`).join("")
+    + nats.map(n => `<th class="grp" colspan="2">${NATION[n] ?? n}</th>`).join("");
+  const head2 = PT_COLS.flatMap(([, cs]) => cs.map(([n]) => `<th>${n}</th>`)).join("") + nats.map(() => `<th>금액</th><th>건수</th>`).join("");
+  const body = lines.map(l => {
+    const cells = PT_COLS.flatMap(([, cs]) => cs.map(([n, f, fmt]) => {
+      const v = f(l.a);
+      if (n === "실결제" && l.type === "row") return `<td class="dbar" style="background-size:${Math.round(Math.max(v, 0) / maxPay * 100)}% 70%">${fmt(v)}</td>`;
+      return `<td>${fmt(v)}</td>`;
+    })).join("") + nats.map(n => `<td>${fmtN(l.a.nat[n]?.[0] ?? 0)}</td><td>${fmtN(l.a.nat[n]?.[1] ?? 0)}</td>`).join("");
+    return `<tr class="${l.type === "row" ? (l.we ? "we" : "") : l.type}"><td>${l.label}</td>${cells}</tr>`;
+  }).join("");
+  $("ptTable").innerHTML = `<thead><tr>${head1}</tr><tr>${head2}</tr></thead><tbody>${body}</tbody>`;
+}
+function downloadCsv() {
+  const { from, to, lines, nats } = ptData();
+  const hdr = ["기간", ...PT_COLS.flatMap(([g, cs]) => cs.map(([n]) => `${g}_${n}`)), ...nats.flatMap(n => [`${NATION[n] ?? n}_금액`, `${NATION[n] ?? n}_건수`])];
+  const raw = (v) => v == null || !isFinite(v) ? "" : (Math.abs(v) < 1 && v !== 0 ? v.toFixed(4) : Math.round(v * 100) / 100);
+  const rows = lines.map(l => [l.label, ...PT_COLS.flatMap(([, cs]) => cs.map(([, f]) => raw(f(l.a)))), ...nats.flatMap(n => [l.a.nat[n]?.[0] ?? 0, l.a.nat[n]?.[1] ?? 0])]);
+  const csv = "﻿" + [hdr, ...rows].map(r => r.map(x => `"${String(x).replace(/"/g, '""')}"`).join(",")).join("\r\n");
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+  a.download = `매장지표_${storeLabel(S.store)}_${S.unit}_${from}_${to}.csv`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }
 
 // ---------------- check points ----------------
@@ -333,7 +534,7 @@ function shortText(t, n=90) { t = t.replace(/\n+/g, " / "); return t.length > n 
 
 function storeChecks(st, range, c) {
   const out = [];
-  const push = (level, title, detail) => out.push({ level, store: st.label, code: st.code, title, detail });
+  const push = (level, title, detail, chip) => out.push({ level, store: st.label, code: st.code, title, detail, kind: chip ? "kpi" : "issue", chip });
   const cur = agg(rowsIn(range, st.code));
   const prev = aggRanges(c.ranges, st.code);
   const base = c.base ? avgOf(c.base.ranges, st.code) : prev;
@@ -355,7 +556,7 @@ function storeChecks(st, range, c) {
       if (r == null || Math.abs(r) < th[key]) return;
       const curV = cur[key === "vis" ? "visAll" : key], baseV = base[key === "vis" ? "visAll" : key];
       const diff = kind === "rate" ? `${((curV-baseV)*100).toFixed(1)}%p` : `${(r*100).toFixed(0)}%`;
-      push(r < 0 ? "warning" : "good", `${label} ${r < 0 ? "급감" : "급증"} (${r > 0 ? "+" : ""}${diff})`, `${fmt(curV)} vs ${baseLbl} ${fmt(baseV)}`);
+      push(r < 0 ? "warning" : "good", `${label} ${r < 0 ? "급감" : "급증"} (${r > 0 ? "+" : ""}${diff})`, `${label} ${fmt(curV)} vs ${baseLbl} ${fmt(baseV)}`, `${label} ${r > 0 ? "+" : ""}${diff}`);
     };
     chk("pay", "매출", "num", fmtW); chk("vis", "방문객", "num", fmtN); chk("conv", "구매전환율", "rate", fmtP); chk("visitConv", "유입전환율", "rate", fmtP); chk("aov", "객단가", "num", v => fmtN(v) + "원");
   }
@@ -397,8 +598,35 @@ function renderChecks() {
   const stores = S.store === "ALL" ? D.stores : D.stores.filter(s => s.code === S.store);
   let list = stores.flatMap(st => storeChecks(st, range, c));
   list.sort((a,b) => LEVEL[a.level][2] - LEVEL[b.level][2]);
-  if (S.store === "ALL" && S.unit !== "day") list = list.filter(x => x.level !== "info");
-  $("checks").innerHTML = list.length ? list.map(x => `<li><span class="badge ${LEVEL[x.level][1]}">${x.level === "good" ? "▲" : x.level === "info" ? "ⓘ" : "!"} ${LEVEL[x.level][0]}</span><div>${S.store === "ALL" ? `<span class="check-store">${x.store}</span>` : ""}${x.title}<div class="check-detail">${escapeHtml(x.detail)}</div></div></li>`).join("") : `<li class="empty">이 기간에는 체크할 항목이 없어요.</li>`;
+  // 요약 칩(심각도별 개수, 눌러서 필터)
+  const counts = {}; for (const x of list) counts[x.level] = (counts[x.level] || 0) + 1;
+  const on = S.levels;
+  $("checkSummary").innerHTML = Object.keys(LEVEL).map(l => `<button class="sumchip ${on.has(l) ? "" : "off"}" data-l="${l}"><span class="dot d-${l}"></span>${LEVEL[l][0]} <b>${counts[l] || 0}</b></button>`).join("")
+    + `<span class="sub" style="margin-left:auto">칩을 눌러 표시/숨김</span>`;
+  $("checkSummary").querySelectorAll(".sumchip").forEach(b => b.onclick = () => { const l = b.dataset.l; on.has(l) ? on.delete(l) : on.add(l); store.set("sdd-levels", [...on].join(",")); renderChecks(); });
+  list = list.filter(x => on.has(x.level));
+  // 매장별 카드
+  const byStore = new Map(); for (const x of list) { if (!byStore.has(x.store)) byStore.set(x.store, []); byStore.get(x.store).push(x); }
+  const worst = (xs) => Math.min(...xs.map(x => LEVEL[x.level][2] === 4 ? 3.5 : LEVEL[x.level][2]));
+  const cards = [...byStore.entries()].sort((a,b) => worst(a[1]) - worst(b[1]) || b[1].length - a[1].length);
+  const clean = stores.map(s => s.label).filter(l => !byStore.has(l));
+  const card = ([storeName, xs]) => {
+    const w = xs.reduce((m,x) => LEVEL[x.level][2] < LEVEL[m][2] ? x.level : m, "good");
+    const chips = xs.filter(x => x.kind === "kpi");
+    const issues = xs.filter(x => x.kind !== "kpi");
+    const code = stores.find(s => s.label === storeName)?.code;
+    return `<div class="ccard lv-${w}">
+      <div class="ccard-h">${S.store === "ALL" ? `<button class="linkbtn" data-code="${code}">${storeName}</button>` : `<b>${storeName}</b>`}
+        <span class="mini">${Object.keys(LEVEL).map(l => { const n = xs.filter(x => x.level === l).length; return n ? `<span class="dot d-${l}"></span>${n}` : ""; }).join(" ")}</span></div>
+      ${chips.length ? `<div class="kchips">${chips.map(x => `<span class="kchip k-${x.level}" title="${escapeHtml(x.detail)}">${x.level === "good" ? "▲" : "▼"} ${escapeHtml(x.chip)}</span>`).join("")}</div>` : ""}
+      ${issues.map(x => `<div class="issue"><span class="dot d-${x.level}" title="${LEVEL[x.level][0]}"></span><div><div class="it">${escapeHtml(x.title)}</div><div class="id">${escapeHtml(x.detail)}</div></div></div>`).join("")}
+    </div>`;
+  };
+  $("checks").innerHTML = (cards.length ? `<div class="cgrid">${cards.map(card).join("")}</div>` : `<div class="empty">표시할 체크 항목이 없어요.</div>`)
+    + (clean.length && S.store === "ALL" ? `<div class="sub" style="margin-top:10px">✓ 표시 항목 없음: ${clean.join(", ")}</div>` : "");
+  $("checks").querySelectorAll(".linkbtn").forEach(b => b.onclick = () => { S.store = b.dataset.code; store.set("sdd-store", S.store); render(); });
+  $("checks").querySelectorAll(".issue .id").forEach(el => el.onclick = () => el.classList.toggle("open"));
+  $("checkTitle").textContent = `체크 포인트 — ${storeLabel(S.store)} · ${periodText(S.unit, S.period)}`;
 }
 function escapeHtml(s) { return String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;" }[c])); }
 
@@ -443,12 +671,22 @@ function renderStoreTable() {
   const rows = D.stores.map(st => ({ st, cur: agg(rowsIn(range, st.code)), prev: aggRanges(c.ranges, st.code) })).filter(x => x.cur.nDays);
   rows.sort((a,b) => b.cur.pay - a.cur.pay);
   const tot = { st:{ code:"ALL", label:"전체" }, cur: agg(rowsIn(range, "ALL")), prev: aggRanges(c.ranges, "ALL") };
-  const tr = (x) => `<tr class="clickable ${S.store === x.st.code ? "sel" : ""}" data-code="${x.st.code}"><td>${x.st.label}</td>
-    <td>${fmtN(x.cur.ftAll)}</td><td>${fmtN(x.cur.visAll)}</td><td>${fmtP(x.cur.visitConv)}</td>
-    <td>${fmtN(x.cur.rc)}</td><td>${fmtP(x.cur.conv)}</td><td>${delta(x.cur.conv, x.prev.conv, "rate")}</td>
-    <td>${fmtW(x.cur.pay)}</td><td>${delta(x.cur.pay, x.prev.pay, "num")}</td>
-    <td>${fmtN(x.cur.aov)}</td><td>${fmtX(x.cur.upt)}</td><td>${fmtP(x.cur.fxShare,0)}</td></tr>`;
-  $("storeTable").innerHTML = `<thead><tr><th>매장</th><th>유동인구</th><th>방문객</th><th>유입전환</th><th>영수증</th><th>구매전환</th><th>Δ전환</th><th>매출</th><th>Δ매출</th><th>객단가</th><th>UPT</th><th>외국인</th></tr></thead><tbody>${rows.map(tr).join("")}${tr(tot)}</tbody>`;
+  const maxPay = Math.max(1, ...rows.map(x => x.cur.pay));
+  // 증감 셀: 매출 ±10% / 전환 ±2%p 넘으면 색칠(조건부 서식)
+  const dcell = (cur, prev, kind) => {
+    if (cur == null || prev == null || !isFinite(cur) || !isFinite(prev) || (kind !== "rate" && !prev)) return "<td>–</td>";
+    const v = kind === "rate" ? (cur - prev) * 100 : (cur / prev - 1) * 100;
+    const th = kind === "rate" ? 2 : 10;
+    const cls = v >= th ? "pos" : v <= -th ? "neg" : "";
+    return "<td class=\"" + cls + "\">" + (v >= 0 ? "▲ " : "▼ ") + Math.abs(v).toFixed(1) + (kind === "rate" ? "%p" : "%") + "</td>";
+  };
+  const tr = (x, isTot) => "<tr class=\"clickable " + (S.store === x.st.code ? "sel" : "") + (isTot ? " tot" : "") + "\" data-code=\"" + x.st.code + "\"><td>" + x.st.label + "</td>"
+    + "<td>" + fmtN(x.cur.ftAll) + "</td><td>" + fmtN(x.cur.visAll) + "</td>" + dcell(x.cur.visAll, x.prev.visAll, "num") + "<td>" + fmtP(x.cur.visitConv) + "</td>"
+    + "<td>" + fmtN(x.cur.rc) + "</td><td>" + fmtP(x.cur.conv) + "</td>" + dcell(x.cur.conv, x.prev.conv, "rate")
+    + (isTot ? "<td>" : "<td class=\"dbar\" style=\"background-size:" + Math.round(Math.max(x.cur.pay,0) / maxPay * 100) + "% 70%\">") + fmtW(x.cur.pay) + "</td>" + dcell(x.cur.pay, x.prev.pay, "num")
+    + "<td>" + fmtN(x.cur.aov) + "</td><td>" + fmtX(x.cur.upt) + "</td><td>" + fmtP(x.cur.fxShare,0) + "</td></tr>";
+  $("storeTable").className = "ptable";
+  $("storeTable").innerHTML = "<thead><tr><th>매장</th><th>유동인구</th><th>방문객</th><th>Δ방문</th><th>유입전환</th><th>영수증</th><th>구매전환</th><th>Δ전환</th><th>매출</th><th>Δ매출</th><th>객단가</th><th>UPT</th><th>외국인</th></tr></thead><tbody>" + rows.map(x => tr(x)).join("") + tr(tot, true) + "</tbody>";
   $("storeTable").querySelectorAll("tr.clickable").forEach(el => el.onclick = () => { S.store = el.dataset.code; store.set("sdd-store", S.store); render(); window.scrollTo({ top:0, behavior:"smooth" }); });
 }
 
