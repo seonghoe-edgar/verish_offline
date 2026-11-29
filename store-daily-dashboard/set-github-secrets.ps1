@@ -13,7 +13,8 @@ foreach ($line in Get-Content $envPath -Encoding utf8) {
 }
 foreach ($n in $names) {
   if (-not $values[$n]) { Write-Host "SKIP $n (.env에 없음)"; continue }
-  $values[$n] | & $gh secret set $n --repo $repo
+  # 파이프(stdin)로 넘기면 Windows PowerShell이 끝에 CRLF를 붙여 값이 달라진다 -> --body로 전달
+  & $gh secret set $n --repo $repo --body $values[$n]
   if ($LASTEXITCODE -eq 0) { Write-Host "OK   $n" } else { Write-Host "FAIL $n" }
 }
 & $gh secret list --repo $repo
