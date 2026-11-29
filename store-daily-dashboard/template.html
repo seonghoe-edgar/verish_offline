@@ -1,0 +1,524 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>매장 데일리 대시보드</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;600;700&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+:root {
+  color-scheme: light;
+  --bg: #f4f4f2; --surface: #fcfcfb; --surface-2: #f0efec; --border: #e2e1dc;
+  --text: #0b0b0b; --text-2: #52514e; --muted: #85837d; --accent: #2a78d6;
+  --s1:#2a78d6; --s2:#eb6834; --s3:#1baf7a; --s4:#eda100; --s5:#e87ba4; --s6:#008300; --s7:#6250d6; --s8:#e34948;
+  --good:#0ca30c; --warning:#fab219; --serious:#ec835a; --critical:#d03b3b;
+  --up:#0b7a0b; --down:#c23030; --grid:#e8e7e2;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg:#121211; --surface:#1a1a19; --surface-2:#242422; --border:#33322f;
+    --text:#f0efec; --text-2:#c3c2b7; --muted:#8f8d86; --accent:#3987e5;
+    --s1:#3987e5; --s2:#d95926; --s3:#199e70; --s4:#c98500; --s5:#d55181; --s6:#0ca30c; --s7:#9085e9; --s8:#e66767;
+    --up:#4cc94c; --down:#ef7070; --grid:#2c2b29;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg:#121211; --surface:#1a1a19; --surface-2:#242422; --border:#33322f;
+  --text:#f0efec; --text-2:#c3c2b7; --muted:#8f8d86; --accent:#3987e5;
+  --s1:#3987e5; --s2:#d95926; --s3:#199e70; --s4:#c98500; --s5:#d55181; --s6:#0ca30c; --s7:#9085e9; --s8:#e66767;
+  --up:#4cc94c; --down:#ef7070; --grid:#2c2b29;
+}
+* { box-sizing: border-box; }
+body { margin:0; background:var(--bg); color:var(--text); font-family:"Noto Sans KR", -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif; font-size:14px; line-height:1.45; }
+.wrap { max-width:1280px; margin:0 auto; padding:20px 16px 60px; }
+h1 { font-size:20px; margin:0; }
+h2 { font-size:15px; margin:0 0 10px; }
+.sub { color:var(--muted); font-size:12px; }
+header { display:flex; flex-wrap:wrap; gap:8px 16px; align-items:baseline; justify-content:space-between; margin-bottom:14px; }
+.controls { position:sticky; top:0; z-index:5; background:var(--bg); padding:8px 0; display:flex; flex-wrap:wrap; gap:8px; align-items:center; border-bottom:1px solid var(--border); margin-bottom:16px; }
+select, button, input { font:inherit; color:var(--text); background:var(--surface); border:1px solid var(--border); border-radius:8px; padding:6px 10px; }
+button { cursor:pointer; }
+.seg { display:inline-flex; border:1px solid var(--border); border-radius:8px; overflow:hidden; }
+.seg button { border:0; border-radius:0; background:var(--surface); }
+.seg button.on { background:var(--text); color:var(--bg); }
+.card { background:var(--surface); border:1px solid var(--border); border-radius:12px; padding:16px; margin-bottom:16px; min-width:0; }
+.grid2 { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+@media (max-width:860px) { .grid2 { grid-template-columns:1fr; } }
+.tiles { display:grid; grid-template-columns:repeat(auto-fill, minmax(150px, 1fr)); gap:10px; }
+.tile { background:var(--surface); border:1px solid var(--border); border-radius:10px; padding:10px 12px; }
+.tile .k { color:var(--text-2); font-size:12px; }
+.tile .v { font-size:20px; font-weight:700; margin:2px 0; font-variant-numeric:tabular-nums; }
+.tile .d { font-size:12px; color:var(--muted); font-variant-numeric:tabular-nums; }
+.up { color:var(--up); } .down { color:var(--down); }
+.group-label { font-size:12px; color:var(--muted); margin:12px 0 6px; font-weight:600; }
+table { width:100%; border-collapse:collapse; font-variant-numeric:tabular-nums; }
+th, td { padding:6px 8px; border-bottom:1px solid var(--border); text-align:right; white-space:nowrap; }
+th { color:var(--text-2); font-weight:600; font-size:12px; position:sticky; top:0; background:var(--surface); }
+th:first-child, td:first-child { text-align:left; }
+tbody tr:hover { background:var(--surface-2); }
+tr.sel { background:var(--surface-2); font-weight:600; }
+tr.clickable { cursor:pointer; }
+.scroll { overflow-x:auto; }
+.checks { list-style:none; margin:0; padding:0; }
+.checks li { display:flex; gap:10px; padding:8px 0; border-bottom:1px solid var(--border); align-items:flex-start; }
+.checks li:last-child { border-bottom:0; }
+.badge { flex:none; display:inline-flex; align-items:center; gap:4px; font-size:11px; font-weight:700; padding:2px 8px; border-radius:999px; color:#111; min-width:64px; justify-content:center; }
+.b-critical { background:var(--critical); color:#fff; } .b-serious { background:var(--serious); } .b-warning { background:var(--warning); } .b-info { background:var(--surface-2); color:var(--text-2); border:1px solid var(--border); } .b-good { background:var(--good); color:#fff; }
+.check-store { font-weight:600; margin-right:4px; }
+.check-detail { color:var(--text-2); font-size:12px; }
+.report { border:1px solid var(--border); border-radius:10px; padding:12px; margin-bottom:10px; }
+.report h3 { margin:0 0 6px; font-size:14px; }
+.kv { display:grid; grid-template-columns:110px 1fr; gap:4px 10px; font-size:13px; }
+.kv .k { color:var(--text-2); font-weight:600; }
+.kv .v { white-space:pre-wrap; }
+details summary { cursor:pointer; color:var(--accent); font-size:12px; margin-top:8px; }
+pre.raw { white-space:pre-wrap; font-family:inherit; font-size:12px; color:var(--text-2); background:var(--surface-2); padding:10px; border-radius:8px; max-height:420px; overflow:auto; }
+.chart-box { position:relative; height:280px; }
+.legend { display:flex; flex-wrap:wrap; gap:6px 14px; font-size:12px; color:var(--text-2); margin-bottom:8px; }
+.legend i { display:inline-block; width:10px; height:10px; border-radius:3px; margin-right:5px; vertical-align:-1px; }
+.note { font-size:12px; color:var(--muted); margin-top:8px; }
+#gate { max-width:360px; margin:15vh auto; text-align:center; }
+#gate form { display:flex; gap:8px; margin:12px 0 4px; }
+#gate input { flex:1; padding:10px; }
+#gate .err { color:var(--down); font-size:13px; min-height:18px; }
+.hidden { display:none !important; }
+.empty { color:var(--muted); padding:12px 0; }
+</style>
+</head>
+<body>
+<div id="gate" class="card">
+  <h1>매장 데일리 대시보드</h1>
+  <p class="sub">매출·마감보고 데이터는 암호화되어 있어요. 패스코드를 입력하세요.</p>
+  <form id="gateForm"><input id="pass" type="password" autocomplete="current-password" placeholder="패스코드" aria-label="패스코드"><button type="submit">열기</button></form>
+  <div class="err" id="gateErr"></div>
+  <p class="sub">데이터 기준: __GENERATED_AT__ (KST)</p>
+</div>
+
+<div class="wrap hidden" id="app">
+  <header>
+    <div><h1>매장 데일리 대시보드</h1><div class="sub" id="meta"></div></div>
+    <div class="sub">유동인구·방문객: mAsh · 매출: PlayMD · 국가: 면세 여권 국적 · 마감보고: Slack</div>
+  </header>
+
+  <div class="controls">
+    <select id="storeSel" aria-label="매장"></select>
+    <span class="seg" id="unitSeg"><button data-u="day">일</button><button data-u="week">주</button><button data-u="month">월</button></span>
+    <button id="prevBtn" aria-label="이전 기간">◀</button>
+    <select id="periodSel" aria-label="기간"></select>
+    <button id="nextBtn" aria-label="다음 기간">▶</button>
+    <span class="sub" id="cmpLabel"></span>
+  </div>
+
+  <div class="card"><h2>체크 포인트</h2><ul class="checks" id="checks"></ul></div>
+
+  <div class="card">
+    <h2 id="kpiTitle">핵심 지표</h2>
+    <div class="group-label">유입</div><div class="tiles" id="tilesIn"></div>
+    <div class="group-label">구매</div><div class="tiles" id="tilesBuy"></div>
+  </div>
+
+  <div class="card">
+    <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:8px">
+      <h2 style="margin:0" id="trendTitle">추이</h2>
+      <select id="metricSel" aria-label="지표"></select>
+    </div>
+    <div class="chart-box"><canvas id="trendChart"></canvas></div>
+    <div class="note" id="trendNote"></div>
+  </div>
+
+  <div class="card">
+    <h2>매장 비교 <span class="sub">— 행을 누르면 해당 매장으로 전환</span></h2>
+    <div class="scroll"><table id="storeTable"></table></div>
+    <div class="note">유입전환율 = 방문객 ÷ 유동인구(유동인구 센서가 있는 매장·일자만). 구매전환율 = 영수증 ÷ 방문객. 증감은 비교 기간 대비(비율 지표는 %p).</div>
+  </div>
+
+  <div class="grid2">
+    <div class="card">
+      <h2>국가별 매출</h2>
+      <div class="chart-box" style="height:300px"><canvas id="natChart"></canvas></div>
+      <div class="scroll"><table id="natTable"></table></div>
+      <div class="note">국적은 면세 영수증의 여권 국적 기준. "내국인·비면세"는 실결제액 − 면세 매출(면세 미신청 외국인 포함).</div>
+    </div>
+    <div class="card">
+      <h2>카테고리별 비중 <span class="sub">(실결제액 기준)</span></h2>
+      <div class="legend" id="catLegend"></div>
+      <div class="chart-box" id="catBox" style="height:320px"><canvas id="catChart"></canvas></div>
+      <div class="scroll"><table id="catTable"></table></div>
+    </div>
+  </div>
+
+  <div class="card"><h2 id="repTitle">마감보고</h2><div id="reports"></div></div>
+</div>
+
+<script>
+const ENC = __ENCRYPTED_PAYLOAD__;
+const $ = (id) => document.getElementById(id);
+const store = { get(k){ try { return localStorage.getItem(k); } catch { return null; } }, set(k,v){ try { localStorage.setItem(k,v); } catch {} } };
+const b64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+async function decrypt(pass) {
+  const base = await crypto.subtle.importKey("raw", new TextEncoder().encode(pass), "PBKDF2", false, ["deriveKey"]);
+  const key = await crypto.subtle.deriveKey({ name:"PBKDF2", salt:b64(ENC.salt), iterations:ENC.iter, hash:"SHA-256" }, base, { name:"AES-GCM", length:256 }, false, ["decrypt"]);
+  const pt = await crypto.subtle.decrypt({ name:"AES-GCM", iv:b64(ENC.iv) }, key, b64(ENC.ct));
+  return JSON.parse(new TextDecoder().decode(pt));
+}
+async function tryOpen(pass, silent) {
+  let data;
+  try { data = await decrypt(pass); } catch { if (!silent) $("gateErr").textContent = "패스코드가 맞지 않아요."; return; }
+  store.set("sdd-pass", pass);
+  $("gate").classList.add("hidden"); $("app").classList.remove("hidden");
+  init(data);
+}
+addEventListener("DOMContentLoaded", () => {
+  $("gateForm").addEventListener("submit", (e) => { e.preventDefault(); tryOpen($("pass").value, false); });
+  const saved = store.get("sdd-pass"); if (saved) tryOpen(saved, true);
+});
+
+// ---------------- helpers ----------------
+const NATION = { CHN:"중국", TWN:"대만", JPN:"일본", USA:"미국", SGP:"싱가포르", CAN:"캐나다", IDN:"인도네시아", AUS:"호주", HKG:"홍콩", MYS:"말레이시아", THA:"태국", VNM:"베트남", PHL:"필리핀", GBR:"영국", FRA:"프랑스", DEU:"독일", MAC:"마카오", MNG:"몽골", RUS:"러시아", NZL:"뉴질랜드", IND:"인도", KAZ:"카자흐스탄", UNK:"미상" };
+const CATS = ["브라","팬티","어패럴","웜터치","누드브라·패치","레그웨어·잡화","굿즈·부자재","기타"];
+const fmtN = (v) => v == null || !isFinite(v) ? "–" : Math.round(v).toLocaleString("ko-KR");
+const fmtW = (v) => v == null || !isFinite(v) ? "–" : (Math.abs(v) >= 1e8 ? (v/1e8).toFixed(2) + "억" : Math.abs(v) >= 1e4 ? Math.round(v/1e4).toLocaleString("ko-KR") + "만" : Math.round(v).toLocaleString("ko-KR"));
+const fmtP = (v, d=1) => v == null || !isFinite(v) ? "–" : (v*100).toFixed(d) + "%";
+const fmtX = (v) => v == null || !isFinite(v) ? "–" : v.toFixed(2);
+const addDays = (iso, n) => { const d = new Date(iso + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0,10); };
+const dow = (iso) => new Date(iso + "T00:00:00Z").getUTCDay();
+const DOW = ["일","월","화","수","목","금","토"];
+const monday = (iso) => addDays(iso, -((dow(iso) + 6) % 7));
+const cssVar = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const isoWeekNo = (iso) => { const d = new Date(iso + "T00:00:00Z"); const day = (d.getUTCDay() + 6) % 7; d.setUTCDate(d.getUTCDate() - day + 3); const y = d.getUTCFullYear(); const j = new Date(Date.UTC(y,0,4)); return 1 + Math.round(((d - j) / 864e5 - 3 + ((j.getUTCDay() + 6) % 7)) / 7); };
+
+let D, S = { store:"ALL", unit:"day", period:null, metric:"pay" };
+const charts = {};
+
+function agg(rows) {
+  const a = { ft:0, visFt:0, vis:0, rcVis:0, rc:0, qty:0, pay:0, tag:0, fx:0, fxN:0, nat:{}, cat:{}, days:new Set(), ftDays:0, visDays:0, badVisDays:[] };
+  for (const r of rows) {
+    a.days.add(r.d); a.rc += r.rc; a.qty += r.qty; a.pay += r.pay; a.tag += r.tag; a.fx += r.fx; a.fxN += r.fxN;
+    // 영수증 > 방문객이면 mAsh 카운터 장애(예: 성수 11/14 방문 236·영수증 335) — 유입·전환 계산에서 제외
+    const visOk = r.vis != null && r.vis > 0 && r.rc <= r.vis;
+    if (visOk) { a.vis += r.vis; a.rcVis += r.rc; a.visDays++; } else if (r.vis > 0) a.badVisDays.push(r.d);
+    if (visOk && r.ft != null && r.ft > 0) { a.ft += r.ft; a.visFt += r.vis; a.ftDays++; }
+    for (const [k,[m,n]] of Object.entries(r.nat)) { a.nat[k] ??= [0,0]; a.nat[k][0] += m; a.nat[k][1] += n; }
+    for (const [k,[m,q]] of Object.entries(r.cat)) { a.cat[k] ??= [0,0]; a.cat[k][0] += m; a.cat[k][1] += q; }
+  }
+  a.nDays = a.days.size;
+  a.visitConv = a.ft > 0 ? a.visFt / a.ft : null;
+  a.conv = a.vis > 0 ? a.rcVis / a.vis : null;
+  a.aov = a.rc > 0 ? a.pay / a.rc : null;
+  a.upt = a.rc > 0 ? a.qty / a.rc : null;
+  a.fxShare = a.pay > 0 ? a.fx / a.pay : null;
+  a.disc = a.tag > 0 ? 1 - a.pay / a.tag : null;
+  a.ftAll = a.ftDays ? a.ft : null; a.visAll = a.visDays ? a.vis : null;
+  return a;
+}
+// 기간 정의
+function periodRange(unit, key) {
+  if (unit === "day") return [key, key];
+  if (unit === "week") return [key, addDays(key, 6)];
+  const [y,m] = key.split("-").map(Number); const end = new Date(Date.UTC(y, m, 0)).toISOString().slice(0,10);
+  return [key + "-01", end];
+}
+function clampEnd(range) { return [range[0], range[1] > D.lastDate ? D.lastDate : range[1]]; }
+function cmpRange(unit, key) {
+  const [a,b] = clampEnd(periodRange(unit, key));
+  if (unit === "day") return { label:"전주 동요일", ranges:[[addDays(a,-7), addDays(a,-7)]], base:{ label:"4주 동요일 평균", ranges:[1,2,3,4].map(i => [addDays(a,-7*i), addDays(a,-7*i)]) } };
+  if (unit === "week") { const n = (new Date(b) - new Date(a)) / 864e5; return { label: n < 6 ? "전주 동기간" : "전주", ranges:[[addDays(a,-7), addDays(b,-7)]] }; }
+  const [y,m] = key.split("-").map(Number); const pm = new Date(Date.UTC(y, m-2, 1)).toISOString().slice(0,7);
+  const pmEnd = new Date(Date.UTC(y, m-1, 0)).toISOString().slice(0,10);
+  const nDays = Number(b.slice(8,10)); let pb = pm + "-" + String(nDays).padStart(2,"0"); if (pb > pmEnd) pb = pmEnd;
+  return { label: b < periodRange(unit,key)[1] ? `전월 동기간(1~${nDays}일)` : "전월", ranges:[[pm + "-01", pb]] };
+}
+function rowsIn(range, storeCode) { return D.rows.filter(r => r.d >= range[0] && r.d <= range[1] && (storeCode === "ALL" || r.s === storeCode)); }
+function aggRanges(ranges, sc) { return agg(ranges.flatMap(rg => rowsIn(rg, sc))); }
+function avgOf(ranges, sc) { // 동요일 평균: 각 날짜 합계 평균
+  const parts = ranges.map(rg => agg(rowsIn(rg, sc))).filter(p => p.nDays > 0);
+  if (!parts.length) return null;
+  // 규모 지표는 일평균, 비율 지표는 합계 기준(하루짜리 카운터 이상치에 덜 흔들리도록)
+  const m = (f) => { const vals = parts.map(f).filter(v => v != null); return vals.length ? vals.reduce((x,y)=>x+y,0)/vals.length : null; };
+  const t = aggRanges(ranges, sc);
+  return { pay:m(p=>p.pay), rc:m(p=>p.rc), qty:m(p=>p.qty), vis:m(p=>p.visAll), ft:m(p=>p.ftAll), visAll:m(p=>p.visAll), ftAll:m(p=>p.ftAll), fx:m(p=>p.fx), conv:t.conv, visitConv:t.visitConv, aov:t.aov, upt:t.upt, fxShare:t.fxShare, disc:t.disc };
+}
+const storeLabel = (c) => c === "ALL" ? "전체 매장" : (D.stores.find(s => s.code === c)?.label ?? c);
+
+// ---------------- init ----------------
+function init(data) {
+  D = data;
+  $("meta").textContent = `데이터 ${D.rows[0]?.d ?? ""} ~ ${D.lastDate} · 갱신 ${D.generatedAt} KST · 매일 10시 자동 갱신`;
+  $("storeSel").innerHTML = `<option value="ALL">전체 매장</option>` + D.stores.map(s => `<option value="${s.code}">${s.label} (${s.type})</option>`).join("");
+  const METRICS = [["pay","매출(실결제)"],["rc","영수증 건수"],["vis","방문객"],["ft","유동인구"],["conv","구매전환율"],["visitConv","유입전환율"],["aov","객단가"],["upt","UPT"],["fxShare","외국인 비중"]];
+  $("metricSel").innerHTML = METRICS.map(([k,l]) => `<option value="${k}">${l}</option>`).join("");
+  const u = store.get("sdd-unit"); if (u) S.unit = u;
+  const st = store.get("sdd-store"); if (st && (st === "ALL" || D.stores.some(s => s.code === st))) S.store = st;
+  $("storeSel").value = S.store;
+  $("storeSel").onchange = (e) => { S.store = e.target.value; store.set("sdd-store", S.store); render(); };
+  $("unitSeg").querySelectorAll("button").forEach(b => b.onclick = () => { S.unit = b.dataset.u; store.set("sdd-unit", S.unit); S.period = null; render(); });
+  $("periodSel").onchange = (e) => { S.period = e.target.value; render(); };
+  $("metricSel").onchange = (e) => { S.metric = e.target.value; renderTrend(); };
+  $("prevBtn").onclick = () => step(1); $("nextBtn").onclick = () => step(-1);
+  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", render);
+  render();
+}
+function periodKeys(unit) {
+  const days = [...new Set(D.rows.map(r => r.d))].sort().reverse();
+  if (unit === "day") return days;
+  if (unit === "week") return [...new Set(days.map(monday))];
+  return [...new Set(days.map(d => d.slice(0,7)))];
+}
+function periodText(unit, k) {
+  if (unit === "day") return `${k} (${DOW[dow(k)]})`;
+  if (unit === "week") { const e = addDays(k,6); return `${k.slice(5)} ~ ${e.slice(5)} (${isoWeekNo(k)}주차)${e > D.lastDate ? " · 진행 중" : ""}`; }
+  return `${k.replace("-", "년 ")}월${periodRange("month",k)[1] > D.lastDate ? " · 진행 중" : ""}`;
+}
+function step(dir) { const ks = periodKeys(S.unit); const i = ks.indexOf(S.period); const j = i + dir; if (j >= 0 && j < ks.length) { S.period = ks[j]; render(); } }
+
+function render() {
+  const ks = periodKeys(S.unit);
+  if (!S.period || !ks.includes(S.period)) S.period = ks[0];
+  $("periodSel").innerHTML = ks.map(k => `<option value="${k}">${periodText(S.unit,k)}</option>`).join("");
+  $("periodSel").value = S.period;
+  $("unitSeg").querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.u === S.unit));
+  $("storeSel").value = S.store;
+  const c = cmpRange(S.unit, S.period);
+  $("cmpLabel").textContent = `비교: ${c.label}${c.base ? " · 체크 기준: " + c.base.label : ""}`;
+  renderKpis(); renderChecks(); renderTrend(); renderStoreTable(); renderNation(); renderCategory(); renderReports();
+}
+
+// ---------------- KPI tiles ----------------
+function delta(cur, prev, kind) {
+  if (cur == null || prev == null || !isFinite(cur) || !isFinite(prev)) return `<span>–</span>`;
+  if (kind === "rate") { const pp = (cur - prev) * 100; const cls = pp > 0.05 ? "up" : pp < -0.05 ? "down" : ""; return `<span class="${cls}">${pp >= 0 ? "▲" : "▼"} ${Math.abs(pp).toFixed(1)}%p</span>`; }
+  if (prev === 0) return "–";
+  const r = cur / prev - 1; const cls = r > 0.005 ? "up" : r < -0.005 ? "down" : "";
+  return `<span class="${cls}">${r >= 0 ? "▲" : "▼"} ${Math.abs(r*100).toFixed(1)}%</span>`;
+}
+function renderKpis() {
+  const range = clampEnd(periodRange(S.unit, S.period));
+  const cur = agg(rowsIn(range, S.store));
+  const c = cmpRange(S.unit, S.period);
+  const prev = aggRanges(c.ranges, S.store);
+  const base = c.base ? avgOf(c.base.ranges, S.store) : null;
+  $("kpiTitle").textContent = `핵심 지표 — ${storeLabel(S.store)} · ${periodText(S.unit, S.period)}`;
+  const hasFt = S.store === "ALL" ? D.stores.some(s => s.hasFt) : D.stores.find(s => s.code === S.store)?.hasFt;
+  const tile = (k, v, d) => `<div class="tile"><div class="k">${k}</div><div class="v">${v}</div><div class="d">${d}</div></div>`;
+  const dd = (key, kind) => `${c.label} ${delta(cur[key], prev[key], kind)}` + (base ? `<br>4주 평균 ${delta(cur[key], base[key], kind)}` : "");
+  $("tilesIn").innerHTML = [
+    tile("유동인구", hasFt ? fmtN(cur.ftAll) : "센서 없음", hasFt ? dd("ftAll","num") : "mAsh 유동인구 미설치 매장"),
+    tile("방문객", fmtN(cur.visAll), dd("visAll","num")),
+    tile("유입전환율", fmtP(cur.visitConv), hasFt ? dd("visitConv","rate") : "–"),
+  ].join("");
+  $("tilesBuy").innerHTML = [
+    tile("매출(실결제)", fmtW(cur.pay), dd("pay","num")),
+    tile("영수증 건수", fmtN(cur.rc), dd("rc","num")),
+    tile("구매전환율", fmtP(cur.conv), dd("conv","rate")),
+    tile("객단가", fmtN(cur.aov) + "원", dd("aov","num")),
+    tile("UPT", fmtX(cur.upt), dd("upt","num")),
+    tile("외국인 매출 비중", fmtP(cur.fxShare), dd("fxShare","rate")),
+    tile("할인율(정가 대비)", fmtP(cur.disc), dd("disc","rate")),
+  ].join("");
+}
+
+// ---------------- check points ----------------
+const EMPTY_RE = /^[\s\-–·.]*(없음|해당\s*없음|특이\s*사항\s*없음|x|X|n\/a|N\/A)?[\s\-–·.]*$/;
+const sec = (rep, name) => { const t = rep?.sections?.[name] ?? ""; return EMPTY_RE.test(t) ? "" : t; };
+function reportsFor(storeLabelStr, range) { return D.reports.filter(r => r.store === storeLabelStr && r.date >= range[0] && r.date <= range[1]); }
+const reportStores = () => new Set(D.reports.map(r => r.store));
+function shortText(t, n=90) { t = t.replace(/\n+/g, " / "); return t.length > n ? t.slice(0, n) + "…" : t; }
+
+function storeChecks(st, range, c) {
+  const out = [];
+  const push = (level, title, detail) => out.push({ level, store: st.label, code: st.code, title, detail });
+  const cur = agg(rowsIn(range, st.code));
+  const prev = aggRanges(c.ranges, st.code);
+  const base = c.base ? avgOf(c.base.ranges, st.code) : prev;
+  const baseLbl = c.base ? c.base.label : c.label;
+  if (S.unit === "day") {
+    const r = rowsIn(range, st.code)[0];
+    if (!r) { if (base && base.pay > 0) push("serious", "매출·방문 데이터 없음", `휴점이 아니라면 POS/카운터 확인 필요 (${baseLbl} 매출 ${fmtW(base.pay)})`); }
+    else {
+      if (r.vis > 30 && r.rc === 0) push("critical", "방문객은 있는데 매출 0", `방문 ${fmtN(r.vis)}명 · 영수증 0건 — 휴무/POS 마감 누락 확인`);
+      if (st.hasVis && r.rc > 0 && !r.vis) push("serious", "방문객 카운터 0", `영수증 ${r.rc}건 발생 — mAsh 카운터 이상 의심`);
+    }
+  }
+  if (cur.badVisDays.length) push("serious", `방문객 카운터 이상 ${cur.badVisDays.length}일 (영수증 > 방문객)`, `${cur.badVisDays.map(d => d.slice(5)).join(", ")} — 유입·구매전환율 계산에서 제외됨, mAsh 확인 필요`);
+  if (base && cur.nDays) {
+    const th = S.unit === "day" ? { pay:.25, vis:.25, conv:.25, aov:.15, visitConv:.25 } : { pay:.15, vis:.15, conv:.15, aov:.10, visitConv:.15 };
+    const rel = (a,b) => (a != null && b) ? a/b - 1 : null;
+    const chk = (key, label, kind, fmt) => {
+      const r = rel(cur[key === "vis" ? "visAll" : key], base[key === "vis" ? "visAll" : key]);
+      if (r == null || Math.abs(r) < th[key]) return;
+      const curV = cur[key === "vis" ? "visAll" : key], baseV = base[key === "vis" ? "visAll" : key];
+      const diff = kind === "rate" ? `${((curV-baseV)*100).toFixed(1)}%p` : `${(r*100).toFixed(0)}%`;
+      push(r < 0 ? "warning" : "good", `${label} ${r < 0 ? "급감" : "급증"} (${r > 0 ? "+" : ""}${diff})`, `${fmt(curV)} vs ${baseLbl} ${fmt(baseV)}`);
+    };
+    chk("pay", "매출", "num", fmtW); chk("vis", "방문객", "num", fmtN); chk("conv", "구매전환율", "rate", fmtP); chk("visitConv", "유입전환율", "rate", fmtP); chk("aov", "객단가", "num", v => fmtN(v) + "원");
+  }
+  // 마감보고
+  if (reportStores().has(st.label)) {
+    const reps = reportsFor(st.label, range);
+    const days = [...new Set(rowsIn(range, st.code).filter(r => r.rc > 0).map(r => r.d))];
+    const reported = new Set(reps.map(r => r.date));
+    const missing = days.filter(d => !reported.has(d));
+    if (missing.length) push("warning", `마감보고 미제출 ${missing.length}일`, missing.map(d => d.slice(5)).join(", "));
+    const collect = (name) => reps.map(r => [r.date, sec(r, name)]).filter(([,t]) => t);
+    const safety = collect("안전"); if (safety.length) push("critical", "안전 이슈 보고", safety.map(([d,t]) => `${d.slice(5)} ${shortText(t)}`).join(" · "));
+    const defect = collect("불량/하자"); if (defect.length) push("serious", "불량/하자 보고", defect.map(([d,t]) => `${d.slice(5)} ${shortText(t)}`).join(" · "));
+    const sold = collect("품절");
+    if (sold.length) {
+      const items = sold.flatMap(([,t]) => t.split("\n").map(x => x.replace(/^[-•\s]+/, "").trim()).filter(Boolean));
+      if (S.unit === "day") push("warning", `품절 ${items.length}건 보고`, shortText(items.join(" · "), 160));
+      else { const cnt = {}; for (const it of items) { const k = it.split("/")[0].trim(); cnt[k] = (cnt[k]||0)+1; } const rep = Object.entries(cnt).filter(([,n]) => n >= 2).sort((a,b)=>b[1]-a[1]); push("warning", `품절 보고 ${sold.length}일`, rep.length ? "반복: " + rep.slice(0,6).map(([k,n]) => `${k}(${n}일)`).join(", ") : shortText(items.join(" · "), 160)); }
+    }
+    const nodisp = collect("미진열"); if (nodisp.length) push("info", "미진열 보고", nodisp.map(([d,t]) => `${d.slice(5)} ${shortText(t,60)}`).join(" · "));
+    const req = collect("운영 정책").concat(collect("공간")); if (req.length) push("info", "고객 VOC(공간·운영정책)", req.map(([d,t]) => `${d.slice(5)} ${shortText(t,70)}`).join(" · "));
+    // 월 목표 페이스(주·월 단위에서만)
+    if (S.unit !== "day") {
+      const last = [...reps].reverse().find(r => r.nums?.target && r.nums?.mtd);
+      if (last) {
+        const dim = new Date(Date.UTC(+last.date.slice(0,4), +last.date.slice(5,7), 0)).getUTCDate();
+        const pace = Number(last.date.slice(8,10)) / dim, ach = last.nums.mtd / last.nums.target;
+        if (ach < pace - 0.1) push("warning", `월 목표 페이스 미달 (달성 ${fmtP(ach,0)} / 경과 ${fmtP(pace,0)})`, `${last.date.slice(5)} 마감보고 기준 누계 ${fmtW(last.nums.mtd)} / 목표 ${fmtW(last.nums.target)}`);
+        else if (ach >= pace + 0.1) push("good", `월 목표 초과 페이스 (달성 ${fmtP(ach,0)} / 경과 ${fmtP(pace,0)})`, `누계 ${fmtW(last.nums.mtd)} / 목표 ${fmtW(last.nums.target)}`);
+      }
+    }
+  }
+  return out;
+}
+const LEVEL = { critical:["긴급","b-critical",0], serious:["주의","b-serious",1], warning:["확인","b-warning",2], info:["참고","b-info",3], good:["호조","b-good",4] };
+function renderChecks() {
+  const range = clampEnd(periodRange(S.unit, S.period));
+  const c = cmpRange(S.unit, S.period);
+  const stores = S.store === "ALL" ? D.stores : D.stores.filter(s => s.code === S.store);
+  let list = stores.flatMap(st => storeChecks(st, range, c));
+  list.sort((a,b) => LEVEL[a.level][2] - LEVEL[b.level][2]);
+  if (S.store === "ALL" && S.unit !== "day") list = list.filter(x => x.level !== "info");
+  $("checks").innerHTML = list.length ? list.map(x => `<li><span class="badge ${LEVEL[x.level][1]}">${x.level === "good" ? "▲" : x.level === "info" ? "ⓘ" : "!"} ${LEVEL[x.level][0]}</span><div>${S.store === "ALL" ? `<span class="check-store">${x.store}</span>` : ""}${x.title}<div class="check-detail">${escapeHtml(x.detail)}</div></div></li>`).join("") : `<li class="empty">이 기간에는 체크할 항목이 없어요.</li>`;
+}
+function escapeHtml(s) { return String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;" }[c])); }
+
+// ---------------- trend ----------------
+function chartDefaults() {
+  Chart.defaults.font.family = getComputedStyle(document.body).fontFamily;
+  Chart.defaults.color = cssVar("--text-2");
+  Chart.defaults.borderColor = cssVar("--grid");
+}
+function renderTrend() {
+  chartDefaults();
+  const sc = S.store;
+  let keys, rangeOf, labelOf;
+  if (S.unit === "day") { keys = []; for (let i = 41; i >= 0; i--) keys.push(addDays(S.period, -i)); keys = keys.filter(k => k >= D.rows[0].d); rangeOf = k => [k,k]; labelOf = k => `${k.slice(5)}(${DOW[dow(k)]})`; }
+  else if (S.unit === "week") { keys = []; for (let i = 15; i >= 0; i--) keys.push(addDays(S.period, -7*i)); keys = keys.filter(k => addDays(k,6) >= D.rows[0].d); rangeOf = k => clampEnd([k, addDays(k,6)]); labelOf = k => `${isoWeekNo(k)}주`; }
+  else { keys = periodKeys("month").slice().reverse().filter(k => k <= S.period); rangeOf = k => clampEnd(periodRange("month", k)); labelOf = k => k.slice(2).replace("-", ".") ; }
+  const m = S.metric;
+  const vals = keys.map(k => { const a = agg(rowsIn(rangeOf(k), sc)); return m === "vis" ? a.visAll : m === "ft" ? a.ftAll : a[m]; });
+  const isRate = ["conv","visitConv","fxShare"].includes(m);
+  const name = $("metricSel").selectedOptions[0].textContent;
+  $("trendTitle").textContent = `${name} 추이 — ${storeLabel(sc)}`;
+  const partial = S.unit !== "day" && periodRange(S.unit, keys[keys.length-1])[1] > D.lastDate;
+  $("trendNote").textContent = (S.unit === "day" ? "주말(토·일)은 진한 막대. " : "") + (partial && !isRate ? "마지막 기간은 진행 중이라 합계가 작게 보일 수 있어요(비율 지표는 비교 가능)." : "");
+  const accent = cssVar("--s1");
+  const ds = isRate || m === "aov" || m === "upt"
+    ? { type:"line", data: vals, borderColor: accent, backgroundColor: accent, borderWidth:2, pointRadius:3, pointHoverRadius:5, spanGaps:true, tension:0 }
+    : { type:"bar", data: vals, backgroundColor: keys.map(k => S.unit === "day" && (dow(k) === 0 || dow(k) === 6) ? cssVar("--s1") : accent + "99"), borderRadius:4, borderSkipped:"bottom", maxBarThickness:28 };
+  charts.trend?.destroy();
+  charts.trend = new Chart($("trendChart"), {
+    data: { labels: keys.map(labelOf), datasets: [{ label: name, ...ds }] },
+    options: { responsive:true, maintainAspectRatio:false, interaction:{ mode:"index", intersect:false },
+      plugins:{ legend:{ display:false }, tooltip:{ callbacks:{ label:(ctx) => `${name}: ${fmtMetric(m, ctx.parsed.y)}` } } },
+      scales:{ x:{ grid:{ display:false }, ticks:{ maxRotation:0, autoSkip:true } }, y:{ beginAtZero: !isRate, ticks:{ callback:(v) => fmtMetric(m, v) } } } }
+  });
+}
+function fmtMetric(m, v) { return ["conv","visitConv","fxShare"].includes(m) ? fmtP(v) : m === "pay" || m === "aov" ? fmtW(v) : m === "upt" ? fmtX(v) : fmtN(v); }
+
+// ---------------- store table ----------------
+function renderStoreTable() {
+  const range = clampEnd(periodRange(S.unit, S.period));
+  const c = cmpRange(S.unit, S.period);
+  const rows = D.stores.map(st => ({ st, cur: agg(rowsIn(range, st.code)), prev: aggRanges(c.ranges, st.code) })).filter(x => x.cur.nDays);
+  rows.sort((a,b) => b.cur.pay - a.cur.pay);
+  const tot = { st:{ code:"ALL", label:"전체" }, cur: agg(rowsIn(range, "ALL")), prev: aggRanges(c.ranges, "ALL") };
+  const tr = (x) => `<tr class="clickable ${S.store === x.st.code ? "sel" : ""}" data-code="${x.st.code}"><td>${x.st.label}</td>
+    <td>${fmtN(x.cur.ftAll)}</td><td>${fmtN(x.cur.visAll)}</td><td>${fmtP(x.cur.visitConv)}</td>
+    <td>${fmtN(x.cur.rc)}</td><td>${fmtP(x.cur.conv)}</td><td>${delta(x.cur.conv, x.prev.conv, "rate")}</td>
+    <td>${fmtW(x.cur.pay)}</td><td>${delta(x.cur.pay, x.prev.pay, "num")}</td>
+    <td>${fmtN(x.cur.aov)}</td><td>${fmtX(x.cur.upt)}</td><td>${fmtP(x.cur.fxShare,0)}</td></tr>`;
+  $("storeTable").innerHTML = `<thead><tr><th>매장</th><th>유동인구</th><th>방문객</th><th>유입전환</th><th>영수증</th><th>구매전환</th><th>Δ전환</th><th>매출</th><th>Δ매출</th><th>객단가</th><th>UPT</th><th>외국인</th></tr></thead><tbody>${rows.map(tr).join("")}${tr(tot)}</tbody>`;
+  $("storeTable").querySelectorAll("tr.clickable").forEach(el => el.onclick = () => { S.store = el.dataset.code; store.set("sdd-store", S.store); render(); window.scrollTo({ top:0, behavior:"smooth" }); });
+}
+
+// ---------------- nation ----------------
+function renderNation() {
+  chartDefaults();
+  const range = clampEnd(periodRange(S.unit, S.period));
+  const cur = agg(rowsIn(range, S.store));
+  const c = cmpRange(S.unit, S.period); const prev = aggRanges(c.ranges, S.store);
+  const list = Object.entries(cur.nat).map(([k,[m,n]]) => ({ k, name: NATION[k] ?? k, m, n })).filter(x => x.m > 0).sort((a,b) => b.m - a.m);
+  const top = list.slice(0, 10); const rest = list.slice(10);
+  if (rest.length) top.push({ k:"ETC", name:`기타 ${rest.length}개국`, m: rest.reduce((s,x)=>s+x.m,0), n: rest.reduce((s,x)=>s+x.n,0) });
+  const dom = { k:"KOR", name:"내국인·비면세", m: cur.pay - cur.fx, n: cur.rc - cur.fxN };
+  const all = [dom, ...top];
+  charts.nat?.destroy();
+  charts.nat = new Chart($("natChart"), { type:"bar",
+    data:{ labels: all.map(x => x.name), datasets:[{ label:"매출", data: all.map(x => x.m), backgroundColor: all.map(x => x.k === "KOR" ? cssVar("--muted") : cssVar("--s1")), borderRadius:4, borderSkipped:"start", maxBarThickness:18 }] },
+    options:{ indexAxis:"y", responsive:true, maintainAspectRatio:false, plugins:{ legend:{ display:false }, tooltip:{ callbacks:{ label:(ctx) => `${fmtW(ctx.parsed.x)}원 · ${fmtP(ctx.parsed.x / cur.pay)}` } } },
+      scales:{ x:{ ticks:{ callback:(v) => fmtW(v) } }, y:{ grid:{ display:false } } } } });
+  const pm = (k) => k === "KOR" ? prev.pay - prev.fx : prev.nat[k]?.[0];
+  $("natTable").innerHTML = `<thead><tr><th>국가</th><th>매출</th><th>비중</th><th>영수증</th><th>객단가</th><th>${c.label} 대비</th></tr></thead><tbody>` +
+    all.map(x => `<tr><td>${x.name}</td><td>${fmtW(x.m)}</td><td>${fmtP(cur.pay ? x.m / cur.pay : null)}</td><td>${fmtN(x.n)}</td><td>${x.n > 0 ? fmtN(x.m / x.n) : "–"}</td><td>${x.k === "ETC" ? "–" : delta(x.m, pm(x.k), "num")}</td></tr>`).join("") + `</tbody>`;
+}
+
+// ---------------- category ----------------
+function renderCategory() {
+  chartDefaults();
+  const range = clampEnd(periodRange(S.unit, S.period));
+  const colors = CATS.map((_, i) => cssVar(`--s${i+1}`));
+  $("catLegend").innerHTML = CATS.map((c,i) => `<span><i style="background:${colors[i]}"></i>${c}</span>`).join("");
+  const groups = S.store === "ALL"
+    ? [{ code:"ALL", label:"전체" }, ...D.stores].map(st => ({ label: st.label, a: agg(rowsIn(range, st.code)) })).filter(g => g.a.pay > 0)
+    : (() => { // 단일 매장: 선택 기간 + 직전 기간들 비교
+        const c = cmpRange(S.unit, S.period);
+        return [{ label: "이번 기간", a: agg(rowsIn(range, S.store)) }, { label: c.label, a: aggRanges(c.ranges, S.store) }].filter(g => g.a.pay > 0);
+      })();
+  $("catBox").style.height = Math.max(140, groups.length * 34 + 40) + "px";
+  const share = (g, cat) => { const tot = Object.values(g.a.cat).reduce((s,[m]) => s + Math.max(m,0), 0); return tot ? Math.max(g.a.cat[cat]?.[0] ?? 0, 0) / tot : 0; };
+  charts.cat?.destroy();
+  charts.cat = new Chart($("catChart"), { type:"bar",
+    data:{ labels: groups.map(g => g.label), datasets: CATS.map((cat,i) => ({ label: cat, data: groups.map(g => share(g, cat)), backgroundColor: colors[i], borderColor: cssVar("--surface"), borderWidth:{ left:1, right:1 }, borderSkipped:false, maxBarThickness:22 })) },
+    options:{ indexAxis:"y", responsive:true, maintainAspectRatio:false, plugins:{ legend:{ display:false }, tooltip:{ callbacks:{ label:(ctx) => `${ctx.dataset.label}: ${fmtP(ctx.parsed.x)}` } } },
+      scales:{ x:{ stacked:true, max:1, ticks:{ callback:(v) => Math.round(v*100) + "%" } }, y:{ stacked:true, grid:{ display:false } } } } });
+  const g0 = S.store === "ALL" ? groups[0] : groups[0];
+  const g1 = S.store === "ALL" ? null : groups[1];
+  if (!g0) { $("catTable").innerHTML = ""; return; }
+  $("catTable").innerHTML = `<thead><tr><th>카테고리 (${g0.label})</th><th>매출</th><th>비중</th><th>수량</th>${g1 ? `<th>${g1.label} 비중</th>` : ""}</tr></thead><tbody>` +
+    CATS.filter(cat => g0.a.cat[cat] || g1?.a.cat[cat]).map(cat => `<tr><td>${cat}</td><td>${fmtW(g0.a.cat[cat]?.[0] ?? 0)}</td><td>${fmtP(share(g0,cat))}</td><td>${fmtN(g0.a.cat[cat]?.[1] ?? 0)}</td>${g1 ? `<td>${fmtP(share(g1,cat))} ${delta(share(g0,cat), share(g1,cat), "rate")}</td>` : ""}</tr>`).join("") + `</tbody>`;
+}
+
+// ---------------- reports ----------------
+const KEY_SECTIONS = ["입객 및 구매 동향","구매 동향","글로벌 동향","프로모션","마케팅 동향","품절","미진열","불량/하자","제품 피드백","제품 기획 요청","신상 동향","공간","운영 정책","온/오프 경험","안전","상권 특이사항","비고"];
+function renderReports() {
+  const range = clampEnd(periodRange(S.unit, S.period));
+  const labels = S.store === "ALL" ? D.stores.map(s => s.label) : [storeLabel(S.store)];
+  let reps = D.reports.filter(r => labels.includes(r.store) && r.date >= range[0] && r.date <= range[1]);
+  reps.sort((a,b) => b.date.localeCompare(a.date) || labels.indexOf(a.store) - labels.indexOf(b.store));
+  const oldest = D.reports[0]?.date;
+  $("repTitle").textContent = `마감보고 — ${storeLabel(S.store)} · ${periodText(S.unit, S.period)} (${reps.length}건)`;
+  if (!reps.length) { $("reports").innerHTML = `<div class="empty">이 기간 마감보고가 없어요.${oldest && range[1] < oldest ? ` 마감보고는 최근 60일(${oldest}~)만 보관해요.` : ""}</div>`; return; }
+  const many = reps.length > 3;
+  $("reports").innerHTML = reps.map((r, i) => {
+    const filled = KEY_SECTIONS.map(k => [k, sec(r, k)]).filter(([,t]) => t);
+    const sales = r.sections["매출"] ? r.sections["매출"].split("\n").slice(0,4).join(" · ") : "";
+    return `<div class="report"><h3>${r.store} · ${r.date} (${DOW[dow(r.date)]})</h3>
+      ${sales ? `<div class="sub" style="margin-bottom:8px">${escapeHtml(sales)}</div>` : ""}
+      ${many && i >= 3 ? `<details><summary>섹션 보기 (${filled.length}개 작성됨)</summary>` : ""}
+      <div class="kv">${filled.map(([k,t]) => `<div class="k">${k}</div><div class="v">${escapeHtml(t)}</div>`).join("") || `<div class="k">–</div><div class="v sub">작성된 섹션 없음</div>`}</div>
+      ${many && i >= 3 ? `</details>` : ""}
+      ${r.text ? `<details><summary>원문 보기</summary><pre class="raw">${escapeHtml(r.text)}</pre></details>` : ""}</div>`;
+  }).join("");
+}
+</script>
+</body>
+</html>
