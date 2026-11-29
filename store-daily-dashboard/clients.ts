@@ -66,9 +66,13 @@ export interface SalesLine {
   shopCode: string;
   receiptNo: string;
   productCode: string;
+  productName: string;
   qty: string;
   totalTagPrice: string;
   totalPaymentPrice: string;
+  totalSalesPrice: string; // 할인 후·면세환급 전 판매가
+  taxFree: string; // 면세 즉시환급 차감액(실결제 = 판매가 − taxFree)
+  inputDT: string; // "2026-11-28 11:07:00.120" POS 입력 시각
 }
 export interface TaxFreeInfo {
   salesType: "1" | "2";
@@ -82,6 +86,9 @@ export const getSalesDetailInfo = (q: { fromDate: number; toDate: number }) =>
   playMd<SalesLine[]>("/api/open/sales-detailinfo", q);
 export const getTaxFreeInfo = (q: { from: string; to: string; shop: string }) =>
   playMd<TaxFreeInfo[]>("/api/open/sales/taxFree_info", q);
+
+export const getProductMaster = () =>
+  playMd<{ productCode: string; productName: string; useYN: string }[]>("/api/open/product", {});
 
 // ---------- mAsh ----------
 let mashToken: { access: string; at: number } | null = null;

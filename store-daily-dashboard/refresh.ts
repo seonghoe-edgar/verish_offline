@@ -24,6 +24,7 @@ import {
   getSalesDetailInfo,
   getTaxFreeInfo,
   getDashboardData,
+  getProductMaster,
   listStoreReportChannels,
   getChannelMessages,
   storeNameFromChannel,
@@ -55,11 +56,12 @@ const WEB_OUT = join(HERE, "..", "store-daily-dashboard-web", "index.html");
 const TEMPLATE = join(HERE, "template.html");
 
 // 직전 배포본에서 이력 복원(없으면 빈 상태 -> 전체 수집)
-function loadPrevious(): { rows: DayRow[]; reports: Report[]; digests: Record<string, DigestAIResult> } {
+function loadPrevious(): { rows: DayRow[]; reports: Report[]; digests: Record<string, DigestAIResult>; products?: Record<string, string> } {
   if (!existsSync(WEB_OUT)) return { rows: [], reports: [], digests: {} };
   const m = readFileSync(WEB_OUT, "utf8").match(/const ENC = ({.*?});/);
   if (!m) return { rows: [], reports: [], digests: {} };
   const p = JSON.parse(decrypt(JSON.parse(m[1]), env("STORE_DASHBOARD_PASSCODE")));
+  for (const [k, v] of Object.entries(p.products ?? {})) if (!CATALOG.has(k)) CATALOG.set(k, v as string);
   return { rows: p.rows ?? [], reports: p.reports ?? [], digests: p.digests ?? {} };
 }
 
@@ -105,7 +107,11 @@ interface DayRow {
   rc: number; // 영수증 건수
   qty: number;
   tag: number;
-  pay: number; // 실결제
+  pay: number; // 실결제(면세 즉시환급 차감 후)
+  sales?: number; // 판매가 합(할인 후·환급 전) — 할인율은 이 값 기준
+  tfr?: number; // 면세 즉시환급 차감액 합
+  hr?: Record<string, [number, number, number]>; // 시(0~23) -> [영수증, 실결제, 수량] (POS 입력 시각 기준)
+  hv?: Record<string, number>; // 시 -> 방문객(mAsh 시간대별)
   fx: number; // 외국인(면세) 실결제
   fxN: number; // 면세 영수증 수
   nat: Record<string, [number, number]>; // 국적 -> [금액, 건수]
@@ -147,16 +153,20 @@ async function retry<T>(fn: () => Promise<T>, ctx: string, tries = 3): Promise<T
 }
 
 // ---------- collectors ----------
+// 상품명 사전(마감보고 속 줄임 상품명을 같은 상품으로 묶는 데 사용). 실행마다 누적.
+const CATALOG = new Map<string, string>(); // 상품명 -> 카테고리
 async function collectSales(from: string, to: string) {
   const map = new Map<string, DayRow>();
   const known = new Set(STORES.map((s) => s.code));
   const row = (d: string, s: string): DayRow => {
     const k = `${d}|${s}`;
     if (!map.has(k))
-      map.set(k, { d, s, ft: null, vis: null, rc: 0, qty: 0, tag: 0, pay: 0, fx: 0, fxN: 0, nat: {}, cat: {} });
+      map.set(k, { d, s, ft: null, vis: null, rc: 0, qty: 0, tag: 0, pay: 0, sales: 0, tfr: 0, fx: 0, fxN: 0, nat: {}, cat: {}, hr: {} });
     return map.get(k)!;
   };
   const receipts = new Map<string, Set<string>>();
+  // 영수증별 시각(가장 이른 라인)·금액·수량 → 시간대 집계
+  const rcpt = new Map<string, { k: string; t: string; pay: number; qty: number }>();
 
   const wins = windows(from, to, 3);
   for (const [a, b] of wins) {
@@ -176,7 +186,15 @@ async function collectSales(from: string, to: string) {
       r.qty += qty;
       r.tag += Number(l.totalTagPrice || 0);
       r.pay += pay;
+      r.sales! += Number(l.totalSalesPrice || 0);
+      r.tfr! += Number(l.taxFree || 0);
+      const rk = `${k}|${l.receiptNo}`;
+      const rv = rcpt.get(rk) ?? { k, t: l.inputDT || "", pay: 0, qty: 0 };
+      if (l.inputDT && (!rv.t || l.inputDT < rv.t)) rv.t = l.inputDT;
+      rv.pay += pay; rv.qty += qty;
+      rcpt.set(rk, rv);
       const c = categoryOf(l.productCode);
+      if (l.productName && c !== "굿즈·부자재") CATALOG.set(l.productName.trim(), c);
       r.cat[c] ??= [0, 0];
       r.cat[c][0] += pay;
       r.cat[c][1] += qty;
@@ -184,7 +202,13 @@ async function collectSales(from: string, to: string) {
     process.stdout.write(`  sales ${a}~${b} (${lines.length} lines)\n`);
   }
   for (const [k, set] of receipts) map.get(k)!.rc = set.size;
-  await collectTaxFree(from, to, row);
+  for (const v of rcpt.values()) {
+    const h = String(Number(v.t.slice(11, 13)) || 0);
+    const hr = map.get(v.k)!.hr!;
+    hr[h] ??= [0, 0, 0];
+    hr[h][0] += 1; hr[h][1] += v.pay; hr[h][2] += v.qty;
+  }
+  if (!process.argv.includes("--refetch-detail")) await collectTaxFree(from, to, row);
   return map;
 }
 
@@ -239,6 +263,34 @@ async function collectMash(from: string, to: string) {
     process.stdout.write(`  mash ${a}~${b}\n`);
   }
   return { vis, ft, placesWithFt };
+}
+
+// mAsh "장 미의 대시보드"의 "시간대별 매장 방문 횟수"(일자 구분 없음) — 하루씩 조회. 단일일 조회 정상(2026-11-30 확인).
+const MASH_HOURLY_UID = process.env.MASH_HOURLY_DASHBOARD_UID || "59efc7bf-96c8-4330-a59c-ae0be94f24ba";
+async function collectMashHourly(from: string, to: string) {
+  const out = new Map<string, Record<string, number>>(); // `${d}|${place}` -> {시: 방문}
+  const days: string[] = [];
+  for (let d = from; d <= to; d = addDays(d, 1)) days.push(d);
+  let done = 0;
+  for (const d of days) {
+    try {
+      const dash = await retry(() => getDashboardData({ dashboardUid: MASH_HOURLY_UID, startDate: d, endDate: d }), `mash-hourly ${d}`);
+      for (const w of Object.values(dash.widgets)) {
+        if (w.name !== "시간대별 매장 방문 횟수") continue;
+        for (const r of w.data.records as any[]) {
+          const h = String(parseInt(r.place_enter_hour, 10));
+          const k = `${d}|${r.place}`;
+          const m = out.get(k) ?? {};
+          m[h] = (m[h] ?? 0) + Number(r.total_count || 0);
+          out.set(k, m);
+        }
+      }
+    } catch (e) {
+      console.warn(`  mash-hourly ${d} 실패: ${(e as Error).message}`);
+    }
+    if (++done % 30 === 0) console.log(`  mash-hourly ${done}/${days.length}`);
+  }
+  return out;
 }
 
 // ---------- 마감보고 ----------
@@ -346,8 +398,24 @@ async function main() {
   const prev = full ? { rows: [], reports: [], digests: {} } : loadPrevious();
   let rows: DayRow[] = prev.rows;
   const lastPrev = rows.reduce((m, r) => (r.d > m ? r.d : m), "");
+  await loadProductMaster();
 
   if (process.argv.includes("--render-only")) return render(rows, prev.reports, lastPrev, prev.digests);
+  if (process.argv.includes("--refetch-detail")) {
+    // 기존 이력의 매출 상세(판매가·환급·시간대 영수증·카테고리 등)와 시간대별 방문만 다시 받아 교체(방문·유동·면세·국적은 유지).
+    const first = rows.reduce((m, r) => (r.d < m ? r.d : m), "9999");
+    console.log(`refetch-detail ${first} ~ ${lastPrev}`);
+    const sales = await collectSales(first, lastPrev);
+    const hourly = await collectMashHourly(first, lastPrev);
+    const placeOf = new Map(STORES.map((s) => [s.code, s.mash]));
+    for (const r of rows) {
+      const n = sales.get(`${r.d}|${r.s}`);
+      if (n) { r.rc = n.rc; r.qty = n.qty; r.tag = n.tag; r.pay = n.pay; r.sales = n.sales; r.tfr = n.tfr; r.cat = n.cat; r.hr = n.hr; }
+      const p = placeOf.get(r.s);
+      if (p) r.hv = hourly.get(`${r.d}|${p}`) ?? {};
+    }
+    return render(rows, prev.reports, lastPrev, prev.digests);
+  }
   if (process.argv.includes("--ai-only")) {
     const digests = await enrichWithAI(prev.reports, prev.digests);
     return render(rows, prev.reports, lastPrev, digests);
@@ -360,6 +428,7 @@ async function main() {
 
   const sales = await collectSales(from, to);
   const mash = await collectMash(from, to);
+  const hourly = await collectMashHourly(from, to);
 
   rows = rows.filter((r) => r.d < from);
   for (let d = from; d <= to; d = addDays(d, 1)) {
@@ -370,6 +439,7 @@ async function main() {
       if (st.mash) {
         r.vis = mash.vis.get(`${d}|${st.mash}`) ?? null;
         r.ft = mash.placesWithFt.has(st.mash) ? mash.ft.get(`${d}|${st.mash}`) ?? null : null;
+        r.hv = hourly.get(`${d}|${st.mash}`) ?? {};
       }
       if (r.rc === 0 && r.pay === 0 && !r.vis) continue; // 오픈 전/휴점: 행 생략
       rows.push(r);
@@ -405,6 +475,21 @@ async function enrichWithAI(reports: Report[], digests: Record<string, DigestAIR
   return out;
 }
 
+// PlayMD 상품 마스터로 상품명 사전 보강(실패해도 판매 기록 기반 사전으로 진행)
+async function loadProductMaster() {
+  try {
+    const list = await getProductMaster();
+    if (!Array.isArray(list)) return;
+    for (const p of list) {
+      const c = categoryOf(p.productCode || "");
+      if (p.productName && c !== "굿즈·부자재" && c !== "기타") CATALOG.set(p.productName.trim(), c);
+    }
+    console.log(`  product master ${list.length}개 → 사전 ${CATALOG.size}개`);
+  } catch (e) {
+    console.warn(`  product master 실패: ${(e as Error).message}`);
+  }
+}
+
 function render(rows: DayRow[], rawReports: Report[], to: string, digests: Record<string, DigestAIResult> = {}) {
   // 원문이 있으면 항상 다시 파싱·정제(직원 정보 제거 규칙 변경 반영). 원문은 최근 14일만 싣는다(용량).
   const rawCutoff = addDays(to, -13);
@@ -425,6 +510,7 @@ function render(rows: DayRow[], rawReports: Report[], to: string, digests: Recor
     rows,
     reports,
     digests,
+    products: Object.fromEntries([...CATALOG.entries()].sort()),
   };
   const enc = encrypt(JSON.stringify(payload), env("STORE_DASHBOARD_PASSCODE"));
   const tpl = readFileSync(TEMPLATE, "utf8");

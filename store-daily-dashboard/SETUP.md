@@ -20,8 +20,17 @@
 - 유입전환율 = 방문객 ÷ 유동인구 (둘 다 있는 날만)
 - 영수증 건수 = PlayMD 고유 receiptNo 수 / 구매전환율 = 영수증 ÷ 방문객(방문객 있는 날만)
 - 매출 = `totalPaymentPrice` 합(실결제) / 객단가 = 매출 ÷ 영수증 / UPT = 수량 ÷ 영수증 (쇼핑백 등 포함, 시트와 동일)
+- 할인율 = 1 − 판매가(`totalSalesPrice`, 할인 후·면세환급 전) ÷ 정상가. 실결제에는 면세 즉시환급(`taxFree`)이 차감돼 있어 실결제 기준으로 보면 외국인 비중이 높은 매장의 할인율이 부풀려짐(2026-11-30 변경). 면세환급액은 별도 표시
 - 국가별 = 면세 영수증(getTaxFreeInfo) 여권 국적. 내국인·비면세 = 실결제 − 면세 매출
 - 카테고리 = 상품코드 4~5번째 글자(BR 브라, PT 팬티, AP 어패럴, IW/LW 웜터치, UW 누드브라·패치, FA/SH 레그웨어·잡화, GS/AU 굿즈·부자재)
+
+## 시간대 탭 (인원 배치 진단)
+
+- 시간대별 방문: mAsh "장 미의 대시보드"(59efc7bf…)의 "시간대별 매장 방문 횟수"를 하루씩 조회(`row.hv`)
+- 시간대별 영수증: PlayMD 라인의 `inputDT`(영수증별 가장 이른 시각) 시 단위(`row.hr` = [영수증, 실결제, 수량])
+- 진단: 방문 비중이 평균의 1.2배 이상인데 전환 지수(시간대 전환율÷평균) ≤ 0.85 → 인력 부족 의심, 피크+마감보고 혼잡 언급 → 보강 검토, 방문 비중 ≤ 평균의 0.5배 → 휴게·교대 적합
+- 결제는 입장보다 늦어 "결제 −1시간 보정" 토글 제공. 카운터 꺼진 시간의 결제·카운터 장애일은 전환율에서 제외
+- 근무 인원 데이터가 없어 인원 배치는 추정 신호. 근무표가 생기면 시간대별 인원당 방문/매출을 추가할 것
 
 ## 체크 포인트 규칙
 
@@ -33,10 +42,12 @@
 ## 실행 (로컬)
 
 ```powershell
-cd C:UsersDEEPDIVEDesktopprojectsonline
-node store-daily-dashboardefresh.ts                 # 증분(최근 7일 + 마감보고 16일 재수집)
-node store-daily-dashboardefresh.ts --full          # 2026-01-01부터 전체 재수집(30분+)
-node store-daily-dashboardefresh.ts --render-only   # 수집 없이 템플릿만 다시 렌더
+cd C:\Users\DEEPDIVE\Desktop\projects\online
+node store-daily-dashboard\refresh.ts                  # 증분(최근 7일 + 마감보고 16일 재수집)
+node store-daily-dashboard\refresh.ts --full           # 2026-01-01부터 전체 재수집(30분+)
+node store-daily-dashboard\refresh.ts --render-only    # 수집 없이 템플릿만 다시 렌더
+node store-daily-dashboard\refresh.ts --refetch-detail # 전 기간 매출 상세(판매가·환급·시간대)·시간대 방문만 재수집(~30분)
+node store-daily-dashboard\refresh.ts --ai-only        # 마감보고 AI 분석만 실행
 ```
 
 Node 24(타입 스트리핑)로 바로 실행. 로컬 자격증명은 `verish_offline/.env`에서 읽는다.
