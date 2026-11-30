@@ -438,7 +438,8 @@ async function main() {
   const tfFile = process.argv.indexOf("--mart-tf-file");
   if (tfFile > 0 || process.argv.includes("--mart-tf")) {
     // 입점 매장 외국인 매출 전 기간 재반영: 파일(커넥터로 내려받은 JSON) 또는 BigQuery 직접 조회
-    const first = rows.reduce((m, r) => (r.d < m ? r.d : m), "9999");
+    const mf = process.argv.indexOf("--mart-from"); // 이 날짜부터만 교체(그 이전 값은 유지)
+    const first = mf > 0 ? process.argv[mf + 1] : rows.reduce((m, r) => (r.d < m ? r.d : m), "9999");
     const data = tfFile > 0 ? (JSON.parse(readFileSync(process.argv[tfFile + 1], "utf8")) as MartTF[]).map((t) => ({ ...t, amt: Number(t.amt), n: Number(t.n) })) : await getMartTaxFree(first, lastPrev);
     if (!data) throw new Error("마트 조회 불가(GCP 인증 없음)");
     applyMartTF(rows, data, first, lastPrev);
