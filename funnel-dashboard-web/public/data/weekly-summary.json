@@ -53,5 +53,16 @@
     "aov": 74979,
     "avgAddCartRate": 7.58,
     "avgPurchaseRate": 2.7
+  },
+  {
+    "weekStart": "2026-11-23",
+    "weekEnd": "2026-11-29",
+    "sessions": 244689,
+    "validOrders": 4665,
+    "conversionRate": 1.907,
+    "revenue": 324096064,
+    "aov": 69474,
+    "avgAddCartRate": 7.1,
+    "avgPurchaseRate": 2.34
   }
 ]
