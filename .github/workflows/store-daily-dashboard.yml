@@ -2,12 +2,12 @@
 # - 예약 실행은 기본 브랜치(main)의 워크플로만 돌기 때문에 이 파일은 main에 두고,
 #   실제 코드/배포 파일은 online-folder-snapshot 브랜치를 체크아웃해서 갱신·push 한다.
 # - 코드·설명: online-folder-snapshot 브랜치 store-daily-dashboard/SETUP.md
-# - GitHub 예약 실행은 수~수십 분 늦게 시작될 수 있어 09:30 KST(00:30 UTC)에 건다.
+# - GitHub 예약 실행은 수~수십 분 늦게 시작될 수 있어 11:00 KST(02:00 UTC)에 건다(사용자 요청 2026-12-02).
 name: Store daily dashboard
 
 on:
   schedule:
-    - cron: "30 0 * * *"
+    - cron: "0 2 * * *"
   workflow_dispatch:
 
 permissions:
