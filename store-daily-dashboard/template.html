@@ -337,18 +337,19 @@ let D, S = { store:"ALL", unit:"day", period:null, metric:"pay", tab:"sum", leve
 const charts = {};
 
 function agg(rows) {
-  const a = { ft:0, visFt:0, vis:0, rcVis:0, rc:0, qty:0, pay:0, tag:0, sales:0, tfr:0, fx:0, fxN:0, nat:{}, cat:{}, days:new Set(), ftDays:0, visDays:0, badVisDays:[] };
+  const a = { ft:0, ftConv:0, visFt:0,vis:0, rcVis:0, rc:0, qty:0, pay:0, tag:0, sales:0, tfr:0, fx:0, fxN:0, nat:{}, cat:{}, days:new Set(), ftDays:0, visDays:0, badVisDays:[] };
   for (const r of rows) {
     a.days.add(r.d); a.rc += r.rc; a.qty += r.qty; a.pay += r.pay; a.tag += r.tag; a.sales += r.sales ?? r.pay; a.tfr += r.tfr ?? 0; a.fx += r.fx; a.fxN += r.fxN;
     // 영수증 > 방문객이면 mAsh 카운터 장애(예: 성수 11/14 방문 236·영수증 335) — 유입·전환 계산에서 제외
     const visOk = r.vis != null && r.vis > 0 && r.rc <= r.vis;
     if (visOk) { a.vis += r.vis; a.rcVis += r.rc; a.visDays++; } else if (r.vis > 0) a.badVisDays.push(r.d);
-    if (visOk && r.ft != null && r.ft > 0) { a.ft += r.ft; a.visFt += r.vis; a.ftDays++; }
+    // 유동인구는 방문 카운터와 별개 센서 → 방문 카운터가 고장 나도 그대로 집계. 유입전환율만 두 값이 다 정상인 날로 계산
+    if (r.ft != null && r.ft > 0) { a.ft += r.ft; a.ftDays++; if (visOk) { a.ftConv += r.ft; a.visFt += r.vis; } }
     for (const [k,[m,n]] of Object.entries(r.nat)) { a.nat[k] ??= [0,0]; a.nat[k][0] += m; a.nat[k][1] += n; }
     for (const [k,[m,q]] of Object.entries(r.cat)) { a.cat[k] ??= [0,0]; a.cat[k][0] += m; a.cat[k][1] += q; }
   }
   a.nDays = a.days.size;
-  a.visitConv = a.ft > 0 ? a.visFt / a.ft : null;
+  a.visitConv = a.ftConv > 0 ? a.visFt / a.ftConv : null;
   a.conv = a.vis > 0 ? a.rcVis / a.vis : null;
   a.aov = a.rc > 0 ? a.pay / a.rc : null;
   a.upt = a.rc > 0 ? a.qty / a.rc : null;
