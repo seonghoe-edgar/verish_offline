@@ -339,6 +339,7 @@ const charts = {};
 function agg(rows) {
   const a = { ft:0, ftConv:0, visFt:0,vis:0, rcVis:0, rc:0, qty:0, pay:0, tag:0, sales:0, tfr:0, fx:0, fxN:0, nat:{}, cat:{}, days:new Set(), ftDays:0, visDays:0, badVisDays:[] };
   for (const r of rows) {
+    if (r.visOff) a.visOffDays = (a.visOffDays ?? 0) + 1;
     a.days.add(r.d); a.rc += r.rc; a.qty += r.qty; a.pay += r.pay; a.tag += r.tag; a.sales += r.sales ?? r.pay; a.tfr += r.tfr ?? 0; a.fx += r.fx; a.fxN += r.fxN;
     // 영수증 > 방문객이면 mAsh 카운터 장애(예: 성수 11/14 방문 236·영수증 335) — 유입·전환 계산에서 제외
     const visOk = r.vis != null && r.vis > 0 && r.rc <= r.vis;
@@ -391,7 +392,11 @@ const storeLabel = (c) => c === "ALL" ? "전체 매장" : (D.stores.find(s => s.
 // ---------------- init ----------------
 function init(data) {
   D = data;
-  $("meta").textContent = `데이터 ${D.rows[0]?.d ?? ""} ~ ${D.lastDate} · 갱신 ${D.generatedAt} KST · 매일 10시 자동 갱신`;
+  // 방문 센서 미운영 기간(사용자 확인): 방문객을 '없음'으로 처리해 카운터 이상 경고·전환율 계산에서 뺀다. 유동인구는 유지.
+  // 센서가 다시 운영되면 끝 날짜를 넣는다(null = 진행 중).
+  const VIS_OFF = { VRMDFS: ["2026-12-01", null] }; // 명동: 2026-12-01부터 방문객 0이 정상
+  for (const r of D.rows) { const o = VIS_OFF[r.s]; if (o && r.d >= o[0] && (!o[1] || r.d <= o[1])) { r.vis = null; r.hv = {}; r.visOff = true; } }
+  $("meta").textContent = `데이터 ${D.rows[0]?.d ?? ""} ~ ${D.lastDate} · 갱신 ${D.generatedAt} KST · 매일 11시 자동 갱신`;
   $("storeSel").innerHTML = `<option value="ALL">전체 매장</option>` + D.stores.map(s => `<option value="${s.code}">${s.label} (${s.type})</option>`).join("");
   const METRICS = [["pay","매출(실결제)"],["rc","영수증 건수"],["vis","방문객"],["ft","유동인구"],["conv","구매전환율"],["visitConv","유입전환율"],["aov","객단가"],["upt","UPT"],["fxShare","외국인 비중"]];
   $("metricSel").innerHTML = METRICS.map(([k,l]) => `<option value="${k}">${l}</option>`).join("");
@@ -495,7 +500,7 @@ function renderKpis() {
     + (base ? `<div class="base">4주 동요일 평균 대비 ${delta(cur[key], base[key], kind)}</div>` : "") + `</div>${spark(key === "visAll" ? "vis" : key)}</div></div>`;
   $("heroes").innerHTML = [
     hero("매출(실결제)", fmtW(cur.pay) + "원", "pay", "num"),
-    hero("방문객", fmtN(cur.visAll) + "명", "visAll", "num"),
+    hero("방문객", cur.visAll == null && cur.visOffDays ? "센서 미운영" : fmtN(cur.visAll) + "명", "visAll", "num"),
     hero("구매전환율", fmtP(cur.conv), "conv", "rate"),
     hero("객단가", fmtN(cur.aov) + "원", "aov", "num"),
   ].join("");
@@ -623,7 +628,7 @@ function storeChecks(st, range, c) {
     if (!r) { if (base && base.pay > 0) push("serious", "매출·방문 데이터 없음", `휴점이 아니라면 POS/카운터 확인 필요 (${baseLbl} 매출 ${fmtW(base.pay)})`); }
     else {
       if (r.vis > 30 && r.rc === 0) push("critical", "방문객은 있는데 매출 0", `방문 ${fmtN(r.vis)}명 · 영수증 0건 — 휴무/POS 마감 누락 확인`);
-      if (st.hasVis && r.rc > 0 && !r.vis && !visMissingAll(r.d)) push("serious", "방문객 카운터 0", `영수증 ${r.rc}건 발생 — mAsh 카운터 이상 의심`);
+      if (st.hasVis && r.rc > 0 && !r.vis && !r.visOff && !visMissingAll(r.d)) push("serious", "방문객 카운터 0", `영수증 ${r.rc}건 발생 — mAsh 카운터 이상 의심`);
     }
   }
   if (cur.badVisDays.length) push("serious", `방문객 카운터 이상 ${cur.badVisDays.length}일 (영수증 > 방문객)`, `${cur.badVisDays.map(d => d.slice(5)).join(", ")} — 유입·구매전환율 계산에서 제외됨, mAsh 확인 필요`);
@@ -982,7 +987,7 @@ const hasAI = (r) => !!r.ai;
 const _visMiss = {};
 function visMissingAll(d) { // 방문 센서가 있는 매장 전부가 그날 방문객 0/없음 → 매장 문제가 아니라 mAsh 미적재
   if (d in _visMiss) return _visMiss[d];
-  const rs = D.rows.filter(r => r.d === d && D.stores.find(s => s.code === r.s)?.hasVis);
+  const rs = D.rows.filter(r => r.d === d && !r.visOff && D.stores.find(s => s.code === r.s)?.hasVis);
   return (_visMiss[d] = rs.length > 0 && rs.every(r => !r.vis));
 }
 // 매출 변화의 원인을 유입(방문)·전환·객단가로 분해해 한 줄 진단
