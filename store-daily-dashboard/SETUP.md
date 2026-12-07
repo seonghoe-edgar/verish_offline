@@ -86,3 +86,8 @@ Node 24(타입 스트리핑)로 바로 실행. 로컬 자격증명은 `verish_of
 ## 신규 매장 추가
 
 `refresh.ts`의 `STORES`에 한 줄 추가(shopCode, Slack 채널 접두어와 같은 label, mAsh place) 후 `--full` 한 번 실행.
+
+## 주간 점검 Notion 문서 (매주 수 10시)
+- PC Claude 예약 작업 `store-weekly-review-notion`: `node store-daily-dashboard/weekly-review.ts [--to YYYY-MM-DD]`로 지난주 수~어제(화) 집계(직전 7일 대비)를 만든 뒤, Notion "오프라인 세일즈 위클리" 하위에 "[매장 주간 점검] M/D(수)~M/D(화)" 페이지를 생성.
+- 출력 markdown에는 평문 매출이 있으므로 스크래치/임시 폴더에만 두고 커밋 금지.
+- 샘플: https://app.notion.com/p/42f2b591f1c081abbc37c1093a0613f5
