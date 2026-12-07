@@ -1,7 +1,7 @@
 // 주간 점검 자료 생성: 배포본(index.html)을 복호화해 지난주 수요일~어제(화) 7일을 직전 7일과 비교하고,
 // 전체·매장별 지표 변화, 시간대 인력 신호, 데이터 이상, 마감보고 이슈(AI 액션)를 마크다운으로 출력한다.
 // 매주 수요일 예약 작업이 이 출력을 읽어 Notion "오프라인 세일즈 위클리" 아래 점검 문서를 만든다.
-// 실행: node store-daily-dashboard/weekly-review.ts [--to YYYY-MM-DD] > out.md   (기본 to = 어제 KST)
+// 실행: node store-daily-dashboard/weekly-review.ts [--from YYYY-MM-DD] [--to YYYY-MM-DD] > out.md   (기본 to = 어제 KST, 데이터 없는 날은 제외)
 // 출력에는 매출 수치가 평문으로 들어가므로 파일은 스크래치/임시 폴더에만 두고 레포에 커밋하지 않는다.
 import { readFileSync } from "node:fs";
 import { pbkdf2Sync, createDecipheriv } from "node:crypto";
@@ -26,10 +26,14 @@ for (const r of P.rows) { const o = VIS_OFF[r.s]; if (o && r.d >= o[0] && (!o[1]
 
 const addDays = (iso: string, n: number) => { const d = new Date(iso + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 const kstToday = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
-const ti = process.argv.indexOf("--to");
-const TO = ti > 0 ? process.argv[ti + 1] : addDays(kstToday(), -1);
-const FROM = addDays(TO, -6);
-const PTO = addDays(FROM, -1), PFROM = addDays(PTO, -6);
+const arg = (k: string) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : undefined; };
+// 기본: 어제까지 7일. --from 을 주면 그날부터(지난 문서에서 빠진 날 포함). 데이터가 아직 없는 날은 빼고 다음 주로 넘긴다.
+const TO_REQ = arg("--to") ?? addDays(kstToday(), -1);
+const FROM = arg("--from") ?? addDays(TO_REQ, -6);
+const LAST = P.rows.filter((r: any) => r.rc > 0 || r.pay > 0).reduce((m: string, r: any) => (r.d > m ? r.d : m), "");
+const TO = LAST && LAST < TO_REQ ? LAST : TO_REQ;
+const SPAN = Math.round((Date.parse(TO) - Date.parse(FROM)) / 864e5) + 1;
+const PTO = addDays(FROM, -1), PFROM = addDays(PTO, -(SPAN - 1));
 const DOWK = ["일", "월", "화", "수", "목", "금", "토"];
 const md = (iso: string) => `${Number(iso.slice(5, 7))}/${Number(iso.slice(8))}(${DOWK[new Date(iso + "T00:00:00Z").getUTCDay()]})`;
 
@@ -101,8 +105,8 @@ const reports = P.reports.filter((r: any) => r.date >= FROM && r.date <= TO);
 const out: string[] = [];
 out.push(`# 매장 주간 점검 자료 ${md(FROM)}~${md(TO)} (비교: ${md(PFROM)}~${md(PTO)})`);
 out.push(`데이터: 매장 데일리 대시보드(PlayMD·mAsh·면세·Slack 마감보고). 대시보드: https://verish-offline-22hq.vercel.app`);
-const lastDate = P.rows.reduce((m: string, r: any) => (r.d > m ? r.d : m), "");
-if (lastDate < TO) out.push(`⚠ 대시보드 데이터가 ${lastDate}까지만 있음 — ${TO}까지 갱신 안 됨`);
+out.push(`COVERED_TO=${TO}  (기간 ${SPAN}일, 비교 기간도 같은 길이)`);
+if (TO < TO_REQ) out.push(`⚠ ${md(addDays(TO, 1))}~${md(TO_REQ)} 데이터는 아직 갱신 전이라 이번 문서에서 제외 — 다음 주 문서에 포함`);
 
 out.push(`\n## 전체 KPI`);
 out.push(`| 구분 | 매출(전주비) | 영수증 | 방문객(일평균 변화) | 구매전환 | 객단가 | UPT | 외국인 비중 | 할인율 |`);
