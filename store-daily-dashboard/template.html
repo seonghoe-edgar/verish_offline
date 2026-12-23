@@ -394,7 +394,7 @@ function init(data) {
   D = data;
   // 방문 센서 미운영 기간(사용자 확인): 방문객을 '없음'으로 처리해 카운터 이상 경고·전환율 계산에서 뺀다. 유동인구는 유지.
   // 센서가 다시 운영되면 끝 날짜를 넣는다(null = 진행 중).
-  const VIS_OFF = { VRMDFS: ["2026-12-01", null] }; // 명동: 2026-12-01부터 방문객 0이 정상
+  const VIS_OFF = {}; // 방문 센서 미운영 기간: { 매장코드: [시작일, 종료일 또는 null] }
   for (const r of D.rows) { const o = VIS_OFF[r.s]; if (o && r.d >= o[0] && (!o[1] || r.d <= o[1])) { r.vis = null; r.hv = {}; r.visOff = true; } }
   $("meta").textContent = `데이터 ${D.rows[0]?.d ?? ""} ~ ${D.lastDate} · 갱신 ${D.generatedAt} KST · 매일 11시 자동 갱신`;
   $("storeSel").innerHTML = `<option value="ALL">전체 매장</option>` + D.stores.map(s => `<option value="${s.code}">${s.label} (${s.type})</option>`).join("");

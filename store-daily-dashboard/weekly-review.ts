@@ -21,7 +21,7 @@ dc.setAuthTag(buf.subarray(buf.length - 16));
 const P = JSON.parse(gunzipSync(Buffer.concat([dc.update(buf.subarray(0, buf.length - 16)), dc.final()])).toString("utf8"));
 
 // 템플릿과 같은 방문 센서 미운영 기간
-const VIS_OFF: Record<string, [string, string | null]> = { VRMDFS: ["2026-12-01", null] };
+const VIS_OFF: Record<string, [string, string | null]> = {};
 for (const r of P.rows) { const o = VIS_OFF[r.s]; if (o && r.d >= o[0] && (!o[1] || r.d <= o[1])) { r.vis = null; r.hv = {}; r.visOff = true; } }
 
 const addDays = (iso: string, n: number) => { const d = new Date(iso + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
