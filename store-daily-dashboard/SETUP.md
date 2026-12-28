@@ -94,4 +94,4 @@ Node 24(타입 스트리핑)로 바로 실행. 로컬 자격증명은 `verish_of
 
 ## 자사몰 연동 구매 비중
 - 연동 영수증 = PlayMD `/api/open/sales`의 `externalCustomerId`(자사몰 회원 ID)가 있는 영수증. 매일 갱신에서 최근 7일을 다시 받는다(`row.om` = [건수, 실결제]). 회원 ID는 저장하지 않는다. 전 기간 다시 받기: `refresh.ts --backfill-members`(약 6분).
-- 기존 자사몰 구매 고객 = 데이터마트 `gl.f_orders`에서 매장 구매 시각 전에 cafe24 주문이 있던 회원(`row.ob` = [건수, 실결제, 연동 영수증]). 커넥터로 날짜·매장별 집계 [{d,s,n,bn,ba}]를 받아 `refresh.ts --mart-om-file <json>`으로 반영. 일일 갱신에는 아직 포함되지 않음.
+- 기존 자사몰 구매 고객 = 데이터마트 `gl.f_orders`에서 매장 구매 시각 전에 cafe24 주문이 있던 회원(`row.ob` = [건수, 실결제, 연동 영수증]). 커넥터로 날짜·매장별 집계 [{d,s,n,bn,ba}]를 받아 `refresh.ts --mart-om-file <json>`으로 반영. 매일 11시 PC 예약 작업 `store-dashboard-mart-taxfree`의 C단계가 최근 14일을 반영(PC가 꺼진 날은 다음 실행에서 채워짐). `s:"TOTAL"` 행은 검산용.

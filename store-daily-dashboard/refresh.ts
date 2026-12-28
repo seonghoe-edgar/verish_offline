@@ -556,7 +556,15 @@ async function collectMembers(from: string, to: string) {
 
 interface MartOB { d: string; s: string; n: number; bn: number; ba: number }
 // 파일에 있는 날짜 범위만 교체. 범위 안인데 행이 없으면 0건.
-function applyMartOB(rows: DayRow[], data: MartOB[]) {
+// s가 "TOTAL"인 행이 있으면 검산용 합계로 쓰고, 맞지 않으면 반영하지 않고 중단.
+function applyMartOB(rows: DayRow[], input: MartOB[]) {
+  const total = input.find((x) => x.s === "TOTAL");
+  const data = input.filter((x) => x.s !== "TOTAL");
+  if (!data.length) throw new Error("자사몰 구매이력 데이터 0건");
+  if (total) for (const k of ["n", "bn", "ba"] as const) {
+    const sum = data.reduce((v, x) => v + Number(x[k]), 0);
+    if (sum !== Number(total[k])) throw new Error(`자사몰 구매이력 검산 불일치 ${k}: 합 ${sum} ≠ TOTAL ${total[k]}`);
+  }
   const ds = data.map((x) => x.d).sort();
   const from = ds[0] > MEMBER_START ? ds[0] : MEMBER_START, to = ds[ds.length - 1];
   const m = new Map(data.map((x) => [`${x.d}|${x.s}`, x]));
