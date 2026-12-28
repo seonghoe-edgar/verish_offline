@@ -25,6 +25,7 @@ import {
   getTaxFreeInfo,
   getDashboardData,
   getProductMaster,
+  getSalesReceipts,
   listStoreReportChannels,
   getChannelMessages,
   storeNameFromChannel,
@@ -117,6 +118,8 @@ interface DayRow {
   fxN: number; // 면세 영수증 수
   nat: Record<string, [number, number]>; // 국적 -> [금액, 건수]
   cat: Record<string, [number, number]>; // 카테고리 -> [실결제, 수량]
+  om?: [number, number]; // 자사몰 회원이 연결된 영수증 [건수, 실결제] (PlayMD externalCustomerId)
+  ob?: [number, number, number]; // 데이터마트 기준(반품 영수증 제외) [매장 구매 전 자사몰 구매 이력이 있던 연동 영수증, 그 실결제, 연동 영수증 전체]
 }
 
 // ---------- utils ----------
@@ -435,6 +438,16 @@ async function main() {
     }
     return render(rows, prev.reports, lastPrev, prev.digests);
   }
+  const omFile = process.argv.indexOf("--mart-om-file");
+  if (omFile > 0 || process.argv.includes("--backfill-members")) {
+    // 자사몰 연동: --backfill-members = PlayMD로 전 기간 연동 건수 다시 받기, --mart-om-file = 자사몰 구매 이력(커넥터로 받은 [{d,s,n,bn,ba}] 집계 JSON) 반영
+    if (process.argv.includes("--backfill-members")) {
+      const om = await collectMembers(MEMBER_START, lastPrev);
+      for (const r of rows) { const v = om.get(`${r.d}|${r.s}`); if (v) r.om = v; }
+    }
+    if (omFile > 0) applyMartOB(rows, JSON.parse(readFileSync(process.argv[omFile + 1], "utf8")));
+    return render(rows, prev.reports, lastPrev, prev.digests);
+  }
   const tfFile = process.argv.indexOf("--mart-tf-file");
   if (tfFile > 0 || process.argv.includes("--mart-tf")) {
     // 입점 매장 외국인 매출 전 기간 재반영: 파일(커넥터로 내려받은 JSON) 또는 BigQuery 직접 조회
@@ -458,6 +471,9 @@ async function main() {
   const sales = await collectSales(from, to);
   const mash = await collectMash(from, to);
   const hourly = await collectMashHourly(from, to);
+  // 실패하면 직전 값을 유지(대시보드 갱신 자체는 계속)
+  const prevRow = new Map(rows.filter((r) => r.d >= from).map((r) => [`${r.d}|${r.s}`, r]));
+  const members = await collectMembers(from, to).catch((e) => { console.warn(`  members 실패(직전 값 유지): ${(e as Error).message}`); return null; });
 
   // 마트 조회가 안 되면(인증 없음·장애) 입점 매장 외국인 매출은 직전 값을 유지
   const prevTF = new Map(rows.filter((r) => r.d >= from && MART_TF_STORES.includes(r.s)).map((r) => [`${r.d}|${r.s}`, r]));
@@ -472,6 +488,10 @@ async function main() {
         r.ft = mash.placesWithFt.has(st.mash) ? mash.ft.get(`${d}|${st.mash}`) ?? null : null;
         r.hv = hourly.get(`${d}|${st.mash}`) ?? {};
       }
+      const old = prevRow.get(`${d}|${st.code}`);
+      const om = members?.get(`${d}|${st.code}`) ?? old?.om;
+      if (om) r.om = om;
+      if (old?.ob) r.ob = old.ob; // 마트 값은 별도 반영 전까지 유지
       if (r.rc === 0 && r.pay === 0 && !r.vis) continue; // 오픈 전/휴점: 행 생략
       rows.push(r);
     }
@@ -510,6 +530,39 @@ async function enrichWithAI(reports: Report[], digests: Record<string, DigestAIR
   const cutoff = addDays(kstToday(), -REPORT_KEEP_DAYS);
   for (const k of Object.keys(out)) if (k < cutoff) delete out[k];
   return out;
+}
+
+// 매장 영수증 중 자사몰 회원이 연결된 건수·금액. 회원 ID는 유무만 보고 버린다.
+const MEMBER_START = "2026-03-03"; // 매장 회원 연동 시작일(그 전은 연동 자체가 없어 값 없음)
+async function collectMembers(from: string, to: string) {
+  const out = new Map<string, [number, number]>();
+  const a0 = from < MEMBER_START ? MEMBER_START : from;
+  const jobs = STORES.flatMap((st) => windows(a0, to, 3).map(([a, b]) => ({ st, a, b })));
+  let done = 0;
+  await mapLimit(jobs, 4, async ({ st, a, b }) => {
+    const list = asArray(await retry(() => getSalesReceipts({ shop: st.code, from: ymd(a), to: ymd(b) }), `members ${st.code} ${a}`), "getSalesReceipts");
+    const seen = new Set<string>();
+    for (let d = a; d <= b; d = addDays(d, 1)) out.set(`${d}|${st.code}`, [0, 0]);
+    for (const r of list) {
+      if (!String(r.externalCustomerId ?? "").trim() || seen.has(r.receiptNo)) continue;
+      seen.add(r.receiptNo);
+      const o = out.get(`${fromYmd(r.salesDate.replaceAll("-", "").slice(0, 8))}|${st.code}`);
+      if (o) { o[0] += 1; o[1] += Number(r.paymentAmount || 0); }
+    }
+    if (++done % 100 === 0) console.log(`  members ${done}/${jobs.length}`);
+  });
+  return out;
+}
+
+interface MartOB { d: string; s: string; n: number; bn: number; ba: number }
+// 파일에 있는 날짜 범위만 교체. 범위 안인데 행이 없으면 0건.
+function applyMartOB(rows: DayRow[], data: MartOB[]) {
+  const ds = data.map((x) => x.d).sort();
+  const from = ds[0] > MEMBER_START ? ds[0] : MEMBER_START, to = ds[ds.length - 1];
+  const m = new Map(data.map((x) => [`${x.d}|${x.s}`, x]));
+  let n = 0;
+  for (const r of rows) if (r.d >= from && r.d <= to) { const x = m.get(`${r.d}|${r.s}`); r.ob = [Number(x?.bn ?? 0), Number(x?.ba ?? 0), Number(x?.n ?? 0)]; n += r.ob[0]; }
+  console.log(`  mart 자사몰 구매이력 ${from}~${to}: ${n}건 반영`);
 }
 
 // PlayMD 상품 마스터로 상품명 사전 보강(실패해도 판매 기록 기반 사전으로 진행)

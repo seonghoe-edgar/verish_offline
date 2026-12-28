@@ -20,11 +20,11 @@ export function env(name: string): string {
 }
 
 // ---------- PlayMD (GET + JSON body, 초당 5회 제한) ----------
-let lastCall = 0;
+let nextSlot = 0; // 호출 간격 250ms를 예약 방식으로 지켜 동시 호출에도 제한(초당 5회)을 넘지 않는다
 async function playMd<T>(path: string, body: unknown): Promise<T> {
-  const wait = lastCall + 250 - Date.now();
-  if (wait > 0) await new Promise((r) => setTimeout(r, wait));
-  lastCall = Date.now();
+  const at = Math.max(Date.now(), nextSlot);
+  nextSlot = at + 250;
+  if (at > Date.now()) await new Promise((r) => setTimeout(r, at - Date.now()));
   const payload = JSON.stringify(body);
   const host = (process.env.PLAYMD_ENV ?? "production") === "test" ? "t-playmd.xmd.co.kr" : "external-api.xmd.co.kr";
   return new Promise((resolve, reject) => {
@@ -86,6 +86,10 @@ export const getSalesDetailInfo = (q: { fromDate: number; toDate: number }) =>
   playMd<SalesLine[]>("/api/open/sales-detailinfo", q);
 export const getTaxFreeInfo = (q: { from: string; to: string; shop: string }) =>
   playMd<TaxFreeInfo[]>("/api/open/sales/taxFree_info", q);
+
+// 영수증 단위 판매. externalCustomerId = 매장에서 회원 조회·적립한 자사몰(Cafe24) 회원 ID. 개인 식별값이라 집계에만 쓰고 저장하지 않는다.
+export interface SalesReceipt { salesDate: string; receiptNo: string; paymentAmount: string | number; externalCustomerId: string | null; salesType: string }
+export const getSalesReceipts = (q: { shop: string; from: string; to: string }) => playMd<SalesReceipt[]>("/api/open/sales", q); // 최대 3일
 
 export const getProductMaster = () =>
   playMd<{ productCode: string; productName: string; useYN: string }[]>("/api/open/product", {});

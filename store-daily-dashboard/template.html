@@ -269,6 +269,13 @@ tr.we td:first-child { color:var(--s2); }
       <div class="scroll"><table id="storeTable"></table></div>
       <div class="note">유입전환율 = 방문객 ÷ 유동인구(센서 있는 매장·일자만). 구매전환율 = 영수증 ÷ 방문객. 비율 지표 증감은 %p.</div>
     </div>
+    <div class="card">
+      <div class="card-h"><h2>매장별 자사몰 연동 구매 비중</h2><span class="sub">매장 전체 영수증 중 국내 자사몰 회원이 연결된 비중</span></div>
+      <div class="legend" id="omLegend"></div>
+      <div class="chart-box" id="omBox" style="height:320px"><canvas id="omChart"></canvas></div>
+      <div class="scroll"><table id="omTable"></table></div>
+      <div class="note" id="omNote"></div>
+    </div>
   </section>
 
   <section data-p="mix">
@@ -337,7 +344,7 @@ let D, S = { store:"ALL", unit:"day", period:null, metric:"pay", tab:"sum", leve
 const charts = {};
 
 function agg(rows) {
-  const a = { ft:0, ftConv:0, visFt:0,vis:0, rcVis:0, rc:0, qty:0, pay:0, tag:0, sales:0, tfr:0, fx:0, fxN:0, nat:{}, cat:{}, days:new Set(), ftDays:0, visDays:0, badVisDays:[] };
+  const a = { ft:0, ftConv:0, visFt:0,vis:0, rcVis:0, rc:0, qty:0, pay:0, tag:0, sales:0, tfr:0, fx:0, fxN:0, nat:{}, cat:{}, days:new Set(), ftDays:0, visDays:0, badVisDays:[], omN:0, omA:0, omRc:0, omPay:0, omDom:0, omDays:0, obN:0, obA:0, obBase:0, obOm:0 };
   for (const r of rows) {
     if (r.visOff) a.visOffDays = (a.visOffDays ?? 0) + 1;
     a.days.add(r.d); a.rc += r.rc; a.qty += r.qty; a.pay += r.pay; a.tag += r.tag; a.sales += r.sales ?? r.pay; a.tfr += r.tfr ?? 0; a.fx += r.fx; a.fxN += r.fxN;
@@ -346,6 +353,8 @@ function agg(rows) {
     if (visOk) { a.vis += r.vis; a.rcVis += r.rc; a.visDays++; } else if (r.vis > 0) a.badVisDays.push(r.d);
     // 유동인구는 방문 카운터와 별개 센서 → 방문 카운터가 고장 나도 그대로 집계. 유입전환율만 두 값이 다 정상인 날로 계산
     if (r.ft != null && r.ft > 0) { a.ft += r.ft; a.ftDays++; if (visOk) { a.ftConv += r.ft; a.visFt += r.vis; } }
+    // 자사몰 연동: 연동이 운영된 날(r.om 있음)만 분모에 넣는다. 구매 이력(r.ob)은 마트가 반영된 날만.
+    if (r.om) { a.omDays++; a.omN += r.om[0]; a.omA += r.om[1]; a.omRc += r.rc; a.omPay += r.pay; a.omDom += r.rc - r.fxN; if (r.ob) { a.obN += r.ob[0]; a.obA += r.ob[1]; a.obBase += r.ob[2]; a.obOm += r.om[0]; } }
     for (const [k,[m,n]] of Object.entries(r.nat)) { a.nat[k] ??= [0,0]; a.nat[k][0] += m; a.nat[k][1] += n; }
     for (const [k,[m,q]] of Object.entries(r.cat)) { a.cat[k] ??= [0,0]; a.cat[k][0] += m; a.cat[k][1] += q; }
   }
@@ -355,6 +364,12 @@ function agg(rows) {
   a.aov = a.rc > 0 ? a.pay / a.rc : null;
   a.upt = a.rc > 0 ? a.qty / a.rc : null;
   a.fxShare = a.pay > 0 ? a.fx / a.pay : null;
+  a.omShare = a.omRc > 0 ? a.omN / a.omRc : null;
+  a.omPayShare = a.omPay > 0 ? a.omA / a.omPay : null;
+  a.omDomShare = a.omDom > 0 ? a.omN / a.omDom : null;
+  a.obShare = a.obBase > 0 ? a.obN / a.obBase : null; // 연동 구매 중 기존 자사몰 구매 고객(분모·분자 모두 마트 기준)
+  a.omAov = a.omN > 0 ? a.omA / a.omN : null;
+  a.nonOmAov = a.omRc > a.omN ? (a.omPay - a.omA) / (a.omRc - a.omN) : null;
   // 할인율은 면세 즉시환급 전 판매가 기준(환급은 할인이 아님)
   a.disc = a.tag > 0 ? 1 - a.sales / a.tag : null;
   a.ftAll = a.ftDays ? a.ft : null; a.visAll = a.visDays ? a.vis : null;
@@ -398,7 +413,7 @@ function init(data) {
   for (const r of D.rows) { const o = VIS_OFF[r.s]; if (o && r.d >= o[0] && (!o[1] || r.d <= o[1])) { r.vis = null; r.hv = {}; r.visOff = true; } }
   $("meta").textContent = `데이터 ${D.rows[0]?.d ?? ""} ~ ${D.lastDate} · 갱신 ${D.generatedAt} KST · 매일 11시 자동 갱신`;
   $("storeSel").innerHTML = `<option value="ALL">전체 매장</option>` + D.stores.map(s => `<option value="${s.code}">${s.label} (${s.type})</option>`).join("");
-  const METRICS = [["pay","매출(실결제)"],["rc","영수증 건수"],["vis","방문객"],["ft","유동인구"],["conv","구매전환율"],["visitConv","유입전환율"],["aov","객단가"],["upt","UPT"],["fxShare","외국인 비중"]];
+  const METRICS = [["pay","매출(실결제)"],["rc","영수증 건수"],["vis","방문객"],["ft","유동인구"],["conv","구매전환율"],["visitConv","유입전환율"],["aov","객단가"],["upt","UPT"],["fxShare","외국인 비중"],["omShare","자사몰 연동 구매 비중"]];
   $("metricSel").innerHTML = METRICS.map(([k,l]) => `<option value="${k}">${l}</option>`).join("");
   const u = store.get("sdd-unit"); if (u) S.unit = u;
   const st = store.get("sdd-store"); if (st && (st === "ALL" || D.stores.some(s => s.code === st))) S.store = st;
@@ -453,7 +468,7 @@ function renderActive() {
   document.querySelectorAll("section[data-p]").forEach(s => s.classList.toggle("on", s.dataset.p === S.tab));
   if (S.tab === "sum") { renderKpis(); renderTodo(); renderChecks(); renderTrend(); }
   else if (S.tab === "tbl") renderPeriodTable();
-  else if (S.tab === "cmp") renderStoreTable();
+  else if (S.tab === "cmp") { renderStoreTable(); renderMall(); }
   else if (S.tab === "hr") renderHourly();
   else if (S.tab === "mix") { renderNation(); renderCategory(); }
   else renderReports();
@@ -511,6 +526,7 @@ function renderKpis() {
     tile("영수증 건수", fmtN(cur.rc), "rc", "num"),
     tile("UPT", fmtX(cur.upt), "upt", "num"),
     tile("외국인 매출 비중", fmtP(cur.fxShare), "fxShare", "rate"),
+    tile("자사몰 연동 구매 비중", fmtP(cur.omShare), "omShare", "rate"),
     tile("할인율(환급 전 판매가)", fmtP(cur.disc), "disc", "rate"),
     tile("면세 환급액", fmtW(cur.tfr) + "원", "tfr", "num"),
   ].join("");
@@ -529,6 +545,7 @@ const PT_COLS = [
   ["구매", [["영수증", a => a.rc, fmtN], ["구매전환", a => a.conv, v => fmtP(v)], ["수량", a => a.qty, fmtN], ["UPT", a => a.upt, fmtX], ["객단가", a => a.aov, fmtN]]],
   ["매출", [["정상가", a => a.tag, fmtN], ["판매가", a => a.sales, fmtN], ["할인율", a => a.disc, v => fmtP(v)], ["면세환급", a => a.tfr, fmtN], ["실결제", a => a.pay, fmtN]]],
   ["외국인", [["매출", a => a.fx, fmtN], ["비중", a => a.fxShare, v => fmtP(v)]]],
+  ["자사몰 연동", [["영수증", a => a.omDays ? a.omN : null, fmtN], ["건수 비중", a => a.omShare, v => fmtP(v)], ["매출 비중", a => a.omPayShare, v => fmtP(v)], ["구매 이력", a => a.obShare, v => fmtP(v)]]],
 ];
 function ptData() {
   let [from, to] = S.pt[S.unit] ?? defaultPtRange(S.unit);
@@ -732,7 +749,7 @@ function renderTrend() {
   else { keys = periodKeys("month").slice().reverse().filter(k => k <= S.period); rangeOf = k => clampEnd(periodRange("month", k)); labelOf = k => k.slice(2).replace("-", ".") ; }
   const m = S.metric;
   const vals = keys.map(k => { const a = agg(rowsIn(rangeOf(k), sc)); return m === "vis" ? a.visAll : m === "ft" ? a.ftAll : a[m]; });
-  const isRate = ["conv","visitConv","fxShare"].includes(m);
+  const isRate = ["conv","visitConv","fxShare","omShare"].includes(m);
   const name = $("metricSel").selectedOptions[0].textContent;
   $("trendTitle").textContent = `${name} 추이 — ${storeLabel(sc)}`;
   const partial = S.unit !== "day" && periodRange(S.unit, keys[keys.length-1])[1] > D.lastDate;
@@ -749,7 +766,7 @@ function renderTrend() {
       scales:{ x:{ grid:{ display:false }, ticks:{ maxRotation:0, autoSkip:true } }, y:{ beginAtZero: !isRate, ticks:{ callback:(v) => fmtMetric(m, v) } } } }
   });
 }
-function fmtMetric(m, v) { return ["conv","visitConv","fxShare"].includes(m) ? fmtP(v) : m === "pay" || m === "aov" ? fmtW(v) : m === "upt" ? fmtX(v) : fmtN(v); }
+function fmtMetric(m, v) { return ["conv","visitConv","fxShare","omShare"].includes(m) ? fmtP(v) : m === "pay" || m === "aov" ? fmtW(v) : m === "upt" ? fmtX(v) : fmtN(v); }
 
 // ---------------- store table ----------------
 function renderStoreTable() {
@@ -771,10 +788,39 @@ function renderStoreTable() {
     + "<td>" + fmtN(x.cur.ftAll) + "</td><td>" + fmtN(x.cur.visAll) + "</td>" + dcell(x.cur.visAll, x.prev.visAll, "num") + "<td>" + fmtP(x.cur.visitConv) + "</td>"
     + "<td>" + fmtN(x.cur.rc) + "</td><td>" + fmtP(x.cur.conv) + "</td>" + dcell(x.cur.conv, x.prev.conv, "rate")
     + (isTot ? "<td>" : "<td class=\"dbar\" style=\"background-size:" + Math.round(Math.max(x.cur.pay,0) / maxPay * 100) + "% 70%\">") + fmtW(x.cur.pay) + "</td>" + dcell(x.cur.pay, x.prev.pay, "num")
-    + "<td>" + fmtN(x.cur.aov) + "</td><td>" + fmtX(x.cur.upt) + "</td><td>" + fmtP(x.cur.fxShare,0) + "</td><td>" + (() => { const d = diagnose(x.cur, x.prev, S.unit); return d ? "<span class=\"ichip " + (d.level === "good" ? "" : d.level === "serious" ? "bad" : "warn") + "\" title=\"" + escapeHtml(d.action) + "\">" + d.type + "</span>" : ""; })() + "</td></tr>";
+    + "<td>" + fmtN(x.cur.aov) + "</td><td>" + fmtX(x.cur.upt) + "</td><td>" + fmtP(x.cur.fxShare,0) + "</td><td>" + fmtP(x.cur.omShare) + "</td><td>" + (() => { const d = diagnose(x.cur, x.prev, S.unit); return d ? "<span class=\"ichip " + (d.level === "good" ? "" : d.level === "serious" ? "bad" : "warn") + "\" title=\"" + escapeHtml(d.action) + "\">" + d.type + "</span>" : ""; })() + "</td></tr>";
   $("storeTable").className = "ptable";
-  $("storeTable").innerHTML = "<thead><tr><th>매장</th><th>유동인구</th><th>방문객</th><th>Δ방문</th><th>유입전환</th><th>영수증</th><th>구매전환</th><th>Δ전환</th><th>매출</th><th>Δ매출</th><th>객단가</th><th>UPT</th><th>외국인</th><th>진단</th></tr></thead><tbody>" + rows.map(x => tr(x)).join("") + tr(tot, true) + "</tbody>";
+  $("storeTable").innerHTML = "<thead><tr><th>매장</th><th>유동인구</th><th>방문객</th><th>Δ방문</th><th>유입전환</th><th>영수증</th><th>구매전환</th><th>Δ전환</th><th>매출</th><th>Δ매출</th><th>객단가</th><th>UPT</th><th>외국인</th><th>자사몰 연동</th><th>진단</th></tr></thead><tbody>" + rows.map(x => tr(x)).join("") + tr(tot, true) + "</tbody>";
   $("storeTable").querySelectorAll("tr.clickable").forEach(el => el.onclick = () => { S.store = el.dataset.code; store.set("sdd-store", S.store); render(); window.scrollTo({ top:0, behavior:"smooth" }); });
+}
+
+// ---------------- 자사몰 연동 구매 ----------------
+function renderMall() {
+  chartDefaults();
+  const range = clampEnd(periodRange(S.unit, S.period));
+  const c = cmpRange(S.unit, S.period);
+  const mk = (code, label) => ({ code, label, a: agg(rowsIn(range, code)), p: aggRanges(c.ranges, code) });
+  const list = D.stores.map(st => mk(st.code, st.label)).filter(x => x.a.omDays && x.a.omRc > 0).sort((x, y) => y.a.omShare - x.a.omShare);
+  charts.om?.destroy();
+  $("omBox").style.display = list.length ? "" : "none";
+  if (!list.length) { $("omLegend").innerHTML = ""; $("omTable").innerHTML = ""; $("omNote").textContent = "이 기간에는 자사몰 회원 연동 기록이 없어요(2026년 3월부터 연동)."; return; }
+  const all = [mk("ALL", "전체"), ...list];
+  // 연동 영수증 = 기존 자사몰 구매 고객 + 매장 구매 전 이력 없음 + 이력 미확인(마트 미반영 날짜)
+  // 구매 이력 비율은 마트 기준(반품 영수증 제외)이라 연동 영수증에 비율을 곱해 나눈다
+  const part = (a) => { const ob = a.obOm * (a.obShare ?? 0); return [ob, a.obOm - ob, a.omN - a.obOm]; };
+  const names = ["기존 자사몰 구매 고객", "자사몰 회원 · 매장 구매 전 구매 이력 없음", "자사몰 회원 · 이력 미반영"];
+  const colors = [cssVar("--s1"), cssVar("--s2"), cssVar("--muted")];
+  const use = [0, 1, 2].filter(i => i < 2 || all.some(x => part(x.a)[2] > 0));
+  $("omLegend").innerHTML = use.map(i => `<span><i style="background:${colors[i]}"></i>${names[i]}</span>`).join("");
+  $("omBox").style.height = Math.max(140, all.length * 30 + 40) + "px";
+  charts.om = new Chart($("omChart"), { type:"bar",
+    data:{ labels: all.map(x => x.label), datasets: use.map(i => ({ label: names[i], data: all.map(x => part(x.a)[i] / x.a.omRc), backgroundColor: colors[i], borderColor: cssVar("--surface"), borderWidth:{ left:1, right:1 }, borderSkipped:false, maxBarThickness:20 })) },
+    options:{ indexAxis:"y", responsive:true, maintainAspectRatio:false, interaction:{ mode:"index", axis:"y", intersect:false }, plugins:{ legend:{ display:false }, tooltip:{ callbacks:{ label:(ctx) => `${ctx.dataset.label}: ${fmtP(ctx.parsed.x)}`, footer:(it) => { const x = all[it[0].dataIndex]; return `연동 합계 ${fmtP(x.a.omShare)} · 전체 영수증 ${fmtN(x.a.omRc)}건`; } } } },
+      scales:{ x:{ stacked:true, beginAtZero:true, ticks:{ callback:(v) => fmtP(v, 0) } }, y:{ stacked:true, grid:{ display:false } } } } });
+  $("omTable").innerHTML = `<thead><tr><th>매장</th><th>전체 영수증</th><th>연동 영수증</th><th>건수 비중</th><th>${c.label} 대비</th><th>매출 비중</th><th>내국인·비면세 대비</th><th>연동 중 기존 자사몰 구매</th><th>연동 객단가</th><th>미연동 객단가</th></tr></thead><tbody>` +
+    all.map(x => `<tr class="${x.code === "ALL" ? "tot" : ""}"><td>${x.label}</td><td>${fmtN(x.a.omRc)}</td><td>${fmtN(x.a.omN)}</td><td><b>${fmtP(x.a.omShare)}</b></td><td>${delta(x.a.omShare, x.p.omShare, "rate")}</td><td>${fmtP(x.a.omPayShare)}</td><td>${fmtP(x.a.omDomShare)}</td><td>${x.a.obBase ? `${fmtP(x.a.obShare, 0)} (${fmtN(x.a.obN)}건)` : "–"}</td><td>${fmtN(x.a.omAov)}</td><td>${fmtN(x.a.nonOmAov)}</td></tr>`).join("") + `</tbody>`;
+  const obLast = D.rows.reduce((m, r) => r.ob && r.d > m ? r.d : m, "");
+  $("omNote").textContent = `연동 = 매장에서 회원 조회·적립을 해 자사몰 회원 ID가 남은 영수증. 연동되지 않은 영수증은 자사몰 고객이 아니라는 뜻이 아니라 확인할 수 없는 건이에요. 연동은 2026년 3월에 시작해 3월 비중은 낮게 보여요. 기존 자사몰 구매 = 그 매장 구매 시각 전에 자사몰 주문이 있던 회원(2023년 9월 이후 주문, 네이버페이 주문형·비회원 제외)${obLast ? ` · ${obLast}까지 반영` : ""}.`;
 }
 
 // ---------------- nation ----------------

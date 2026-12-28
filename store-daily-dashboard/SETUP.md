@@ -91,3 +91,7 @@ Node 24(타입 스트리핑)로 바로 실행. 로컬 자격증명은 `verish_of
 - PC Claude 예약 작업 `store-weekly-review-notion`: `node store-daily-dashboard/weekly-review.ts [--to YYYY-MM-DD]`로 지난주 수~어제(화) 집계(직전 7일 대비)를 만든 뒤, Notion "오프라인 세일즈 위클리" 하위에 "[매장 주간 점검] M/D(수)~M/D(화)" 페이지를 생성.
 - 출력 markdown에는 평문 매출이 있으므로 스크래치/임시 폴더에만 두고 커밋 금지.
 - 샘플: https://app.notion.com/p/42f2b591f1c081abbc37c1093a0613f5
+
+## 자사몰 연동 구매 비중
+- 연동 영수증 = PlayMD `/api/open/sales`의 `externalCustomerId`(자사몰 회원 ID)가 있는 영수증. 매일 갱신에서 최근 7일을 다시 받는다(`row.om` = [건수, 실결제]). 회원 ID는 저장하지 않는다. 전 기간 다시 받기: `refresh.ts --backfill-members`(약 6분).
+- 기존 자사몰 구매 고객 = 데이터마트 `gl.f_orders`에서 매장 구매 시각 전에 cafe24 주문이 있던 회원(`row.ob` = [건수, 실결제, 연동 영수증]). 커넥터로 날짜·매장별 집계 [{d,s,n,bn,ba}]를 받아 `refresh.ts --mart-om-file <json>`으로 반영. 일일 갱신에는 아직 포함되지 않음.
